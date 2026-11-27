@@ -217,23 +217,13 @@ v1/health/
     <kind>/ +
       name
       entries
-      latest/
-        value
-        unit
-        time
   clinical/
     Observation/ +
       entries
-  conditions/
-    active/ +
-      <kind>/
-        name
-        onset
-  medications/
-    current/ +
-      <kind>/
-        name
-        since
+    Condition/ +
+      entries
+    MedicationRequest/ +
+      entries
   signals/ +
     <id>/
       info
@@ -244,8 +234,8 @@ The app requires `v1/health/kinds/loinc-8867-4` for heart rate,
 `loinc-29463-7` for body weight, `loinc-8480-6` for systolic blood pressure
 and `loinc-8462-4` for diastolic blood pressure. Each uses the same
 `v1/health/kinds/` prefix. It also requires
-`v1/health/clinical/Observation` and `v1/health/conditions/active`.
-`v1/health/medications/current` and `v1/health/signals` are optional.
+`v1/health/clinical/Observation` and `v1/health/clinical/Condition`.
+`v1/health/clinical/MedicationRequest` and `v1/health/signals` are optional.
 
 Health grants are available once health data has been imported. A valid kind
 with no records is absent when read, even when the required grant is
@@ -262,12 +252,12 @@ prefixes:
 
 | System               | Slug            |
 | -------------------- | --------------- |
-| LOINC                | `loinc-<code>`  |
-| SNOMED CT            | `snomed-<code>` |
-| RxNorm               | `rxnorm-<code>` |
-| ATC                  | `atc-<code>`    |
-| ICD-10 and ICD-10-CM | `icd10-<code>`  |
-| MDC                  | `mdc-<code>`    |
+| LOINC                | `loinc-<code>`   |
+| SNOMED CT            | `snomed-<code>`  |
+| RxNorm               | `rxnorm-<code>`  |
+| ATC                  | `atc-<code>`     |
+| ICD-10 and ICD-10-CM  | `icd10-<code>`   |
+| MDC                  | `mdc-<code>`     |
 
 Other systems use `sys-<hash>-<code>`, where `hash` is the first eight
 lowercase hexadecimal digits of SHA-256 over the system URI's UTF-8 bytes.
@@ -283,52 +273,72 @@ when the value is unknown or empty.
 `entries` is UTF-8 TSV with this header:
 
 ```text
-time	value	unit	source
+time	time_field	value	unit	source
 ```
 
-The four fields are separated by tabs, with one newline after the header
-and each row. `time` is an ISO 8601 UTC timestamp. `value` is a number,
-code, text result or status. `unit` is the recorded unit. A missing time
-or unit is an empty field. `source` is an opaque identifier. Rows are
-ordered by time, then record identity, with unknown times first. Different
-sources and units may appear in the same file, so an app must not merge
-numeric ranges across units without conversion.
+The five fields are separated by tabs, with one newline after the header
+and each row. `time` keeps the recorded precision and zone, or absence of
+a zone. `time_field` identifies the selected field, using this preference:
 
-`latest/value` holds the latest result or clinical status, `latest/unit`
-its physical unit, and `latest/time` its time in ISO 8601 UTC. Each is UTF-8
-text with no trailing newline, absent (ENOENT) when the value is unknown
-or empty. `latest/` lists each field only when its value is known and
-nonempty, and is absent without readings. The latest reading is the last
-row ordered by time then identity. The app reads `name`, `entries`,
-`latest/value` and `latest/unit`; it gets its first and last times from
-`entries`.
+| Field               | Time cell                                    |
+| ------------------- | -------------------------------------------- |
+| `effectiveDateTime` | Recorded string, including partial dates     |
+| `effectivePeriod`   | Recorded `start/end`, with absent ends empty |
+| `effectiveInstant`  | Recorded string                              |
+| `issued`            | Recorded string                              |
+| `effectiveTiming`   | Empty; no time is derived from the schedule  |
+| None                | Empty; the `time_field` cell is empty too    |
 
-### Observations and recorded lists
+For example, times can be `2025-01-02T08:00:00.1200+02:00`, `2025-01-01`
+or `2025-01/2025-02`. Kind views do not compare, round or convert these
+times. Sampled readings repeat the resource's recorded time rather than
+deriving a time for each sample. Control characters in cells become spaces.
 
-`clinical/Observation/entries` is UTF-8 NDJSON, one JSON object per row
-with a newline after each row, ordered by clinical time then identity.
-It is absent without clinical records of this type. Each object has
-`resourceType = "Observation"` and an `id` of 16 lowercase hexadecimal
-digits. It contains selected structured FHIR fields, such as `category`,
-`code`, `effectiveDateTime` and result fields. It is not a complete FHIR
-resource. The app counts `category[].coding[]` by system and code, counts
-duplicate codings once per record, and ignores fields it does not use.
-Without records, this directory is absent.
+`value` is a number, code, text result or status. `unit` is the exact
+recorded unit, empty when absent. `source` is an opaque identifier. Rows
+follow import receipt order, oldest first, then resource position, then
+component and sample order. A superseded resource appears at its retained
+copy's position. This is order of appearance, not a chronology of readings.
 
-`conditions/active` and `medications/current` list one directory per
-qualifying kind. Each `name` is the Ark's terminology name, or the system
-label and code for an unknown code. `onset` and `since` hold the start or
-onset time in ISO 8601 UTC. These files are UTF-8 text with no trailing
-newline, absent (ENOENT) when the value is unknown or empty. The directory
-lists only known, nonempty values. The app reads only the names and sorts
-them for its report.
+A kind directory lists only `name` when nonempty and `entries`. A matching
+resource without readings still has an `entries` header. The app reports
+entry counts, numeric ranges per exact unit and counts of each time field,
+including none. It makes no first, last or latest selection.
 
-The active condition list includes a code when its newest record has status
-`active`, `recurrence` or `relapse`, without an abatement. The current
-medication list includes a code when its newest request or statement has
-status `active`, `intended` or `on-hold`. These lists describe recorded
-statuses; they do not establish a diagnosis or whether a medication is
-being taken. An empty list is a readable directory without children.
+### Clinical records
+
+`clinical/<type>/entries` is UTF-8 NDJSON, one JSON object per row with a
+newline after each row. The file and its type directory are absent without
+clinical records of that type. Each object has a `resourceType` and an `id`
+of 16 lowercase hexadecimal digits. It contains selected structured FHIR
+fields, not a complete resource. Extra fields may appear and fields may be
+missing. Codings retain `system`, `version` and `code` when recorded, without
+display strings or narrative text. References carry an `entry` or `opaque`
+identity, without the original reference or display text.
+
+- Observation records include `category`, `code`, effective time fields and
+  result fields. The app counts `category[].coding[]` by system and code,
+  counting duplicate codings once per record.
+- Condition records carry `code.coding[]` and
+  `clinicalStatus.coding[]`. Both contain coding objects, rather than a
+  status string. Optional fields include `verificationStatus`, `category`,
+  `severity`, `bodySite`, onset and abatement values, and `recordedDate`.
+- MedicationRequest records carry `medicationCodeableConcept.coding[]`
+  and a string `status`. Other fields include `intent`, `statusReason`,
+  `authoredOn` and structured `dosageInstruction`. A medication may instead
+  have a `medicationReference`; the app does not resolve that reference.
+
+The app groups conditions and prescriptions by exact system and code. It
+counts each code once per record, with a count for each distinct recorded
+status and for missing statuses. Missing codes are counted separately.
+Statuses are as each source recorded them and may be out of date. These
+counts do not establish whether a condition is active or a medication is
+current or being taken.
+
+Apps must not compare, round or convert recorded times to infer chronology
+or a current status. The current clinical view orders rows by clinical time
+then identity, and the ECG view below exposes a UTC start. The summary does
+not use row order to select records and prints supplied times unchanged.
 
 ### ECG recordings
 

@@ -1,8 +1,14 @@
 # 13 - health-summary
 
-Shows the range and latest values of recorded heart rate, body weight and
-blood pressure. It also counts observations by category and lists recorded
-active conditions. Optional data adds current medications and ECG lengths.
+Counts recorded heart rate, body weight and blood pressure entries, with
+numeric ranges per exact unit and counts of each recorded time field.
+It counts observations by category and condition records by code and each
+recorded status. Optional data adds prescription records and ECG lengths.
+
+Statuses are as each source recorded them and may be out of date. The app
+does not determine whether a condition is active or a medication is current.
+Times are shown as supplied by the Ark, without comparison, rounding or
+conversion. Different units remain separate.
 
 ## Build and run
 

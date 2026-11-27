@@ -1,4 +1,4 @@
-//! Summarizes recorded measurements, observations, conditions, medications and ECGs.
+//! Summarizes recorded measurements, observations, conditions, prescriptions and ECGs.
 
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -27,7 +27,7 @@ fn main() {
 
 [app]
 name = "Health Summary"
-version = "0.2.0"
+version = "0.3.0"
 
 [reads]
 paths = [
@@ -36,37 +36,37 @@ paths = [
     "v1/health/kinds/loinc-8480-6",
     "v1/health/kinds/loinc-8462-4",
     "v1/health/clinical/Observation",
-    "v1/health/conditions/active",
+    "v1/health/clinical/Condition",
 ]
 optional = [
-    "v1/health/medications/current",
+    "v1/health/clinical/MedicationRequest",
     "v1/health/signals",
 ]
 
 [listing]
 language = "en"
 icon = "📋"
-summary = "Summarizes recorded measurements, conditions, medications and ECG lengths."
+summary = "Summarizes recorded measurements, conditions, prescriptions and ECG lengths."
 category = "tools"
 license = "BSD-3-Clause"
 source = "https://github.com/dark-bio/examples/tree/main/apps/13-health-summary"
 keywords = ["health records", "measurements", "observations", "ECG"]
 description = '''
-Reads heart rate, body weight and blood pressure records. Shows their counts, first and last recorded times, numeric ranges by unit and latest values.
+Reads heart rate, body weight and blood pressure records. Shows entry counts, numeric ranges by exact unit and counts of recorded time fields.
 
-Counts observations by category and lists recorded active conditions. Current medications and ECG lengths appear when their optional data is available.
+Counts observations by category and condition records by code and recorded status. Prescription records and ECG lengths appear when their optional data is available.
 
-Summarizes what the records contain. It does not diagnose, reconcile medications, convert units or interpret ECG waveforms.
+Statuses are as each source recorded them and may be out of date. Times are shown as supplied, without comparison or normalization. The summary does not diagnose, reconcile medications, convert units or interpret ECG waveforms.
 '''
 
 [listing.purposes]
-"v1/health/kinds/loinc-8867-4" = "Count heart rate records and summarize their values and times"
-"v1/health/kinds/loinc-29463-7" = "Count body weight records and summarize their values and times"
-"v1/health/kinds/loinc-8480-6" = "Count systolic blood pressure records and summarize their values and times"
-"v1/health/kinds/loinc-8462-4" = "Count diastolic blood pressure records and summarize their values and times"
+"v1/health/kinds/loinc-8867-4" = "Count heart rate entries and time fields, and show ranges by exact unit"
+"v1/health/kinds/loinc-29463-7" = "Count body weight entries and time fields, and show ranges by exact unit"
+"v1/health/kinds/loinc-8480-6" = "Count systolic pressure entries and time fields, and show ranges by exact unit"
+"v1/health/kinds/loinc-8462-4" = "Count diastolic pressure entries and time fields, and show ranges by exact unit"
 "v1/health/clinical/Observation" = "Count recorded observations by category"
-"v1/health/conditions/active" = "List the conditions recorded as active"
-"v1/health/medications/current" = "Optionally list the medications recorded as current"
+"v1/health/clinical/Condition" = "Count condition records by code and each recorded clinical status"
+"v1/health/clinical/MedicationRequest" = "Optionally count prescription records by code and each recorded status"
 "v1/health/signals" = "Optionally summarize ECG lengths, channel counts and sample counts"
 "#
         );
@@ -93,15 +93,17 @@ fn report(root: &Path) -> io::Result<String> {
     let mut evidence = String::from("## Evidence\n\n");
     let (entries, populated) = kinds(&health.join("kinds"), &mut evidence)?;
     observations(&health.join("clinical/Observation/entries"), &mut evidence)?;
-    answers(
-        &health.join("conditions/active"),
-        "Recorded active conditions",
+    clinical(
+        &health.join("clinical/Condition/entries"),
+        "Condition",
+        "Recorded conditions",
         false,
         &mut evidence,
     )?;
-    answers(
-        &health.join("medications/current"),
-        "Recorded current medications",
+    clinical(
+        &health.join("clinical/MedicationRequest/entries"),
+        "MedicationRequest",
+        "Recorded prescriptions",
         true,
         &mut evidence,
     )?;
@@ -114,7 +116,7 @@ fn report(root: &Path) -> io::Result<String> {
     append(&mut output, &evidence)?;
     append(
         &mut output,
-        "## Method\n\nEach measurement count includes every entry for that code. First and last are the nonempty recorded times in the supplied order. Numeric minima and maxima are grouped by the exact unit; the latest value is read from the Ark.\n\nEach observation counts once per distinct category coding, or as uncategorized when none is recorded. Condition and medication names are read from the supplied lists and sorted. ECG length is the number of sample rows multiplied by the period in milliseconds, divided by 1000 to give seconds.\n\n## Limitations\n\nThese records do not establish a diagnosis or whether a listed medication is being taken. Measurements combine sources without unit conversion or checks against reference ranges.\n\nECG length includes rows with missing or out-of-range samples. Waveforms are not interpreted. Missing data is not evidence that a measurement, condition, medication or recording never existed. An unavailable optional view can mean access was declined or the data is absent.\n",
+        "## Method\n\nEach measurement count includes every entry for that code. Numeric minima and maxima are grouped by the exact unit. Time fields are counted, including entries without one. Times are shown as supplied by the Ark; the app does not compare, round or convert them.\n\nEach observation counts once per distinct category coding, or as uncategorized when none is recorded. Conditions and prescriptions count once per distinct system and code in each record. Each distinct recorded status counts once for that code in that record. Missing codes and statuses are counted separately. Statuses are as each source recorded them.\n\nECG length is the number of sample rows multiplied by the period in milliseconds, divided by 1000 to give seconds.\n\n## Limitations\n\nRecorded statuses may be out of date. These counts do not establish whether a condition is active or a medication is current or being taken. Times are kept as supplied and are not compared, so the report establishes no chronology. Measurements combine sources without unit conversion or checks against reference ranges.\n\nPrescription codes come only from the recorded medication coding; medication references are not resolved. ECG length includes rows with missing or out-of-range samples. Waveforms are not interpreted. Missing data is not evidence that a measurement, condition, prescription or recording never existed. An unavailable optional view can mean access was declined or the data is absent.\n",
     )?;
     Ok(output)
 }
@@ -246,10 +248,8 @@ fn children(entries: ReadDir) -> io::Result<Vec<PathBuf>> {
 struct Summary {
     /// Number of entries, including text and coded values.
     count: u64,
-    /// First nonempty timestamp in view order.
-    first: String,
-    /// Last nonempty timestamp in view order.
-    last: String,
+    /// Entry counts per recorded time field, with an empty key for none.
+    time_fields: BTreeMap<String, u64>,
     /// Numeric extrema per unit, without conversion or source selection.
     extrema: BTreeMap<String, (f64, f64)>,
 }
@@ -262,7 +262,7 @@ fn summarize(reader: &mut impl BufRead) -> io::Result<Summary> {
         let fields: Vec<_> = line.split('\t').collect();
         let Some(indices) = &columns else {
             let mut indices = Vec::new();
-            for name in ["time", "value", "unit", "source"] {
+            for name in ["time", "time_field", "value", "unit", "source"] {
                 if fields.iter().filter(|field| **field == name).count() != 1 {
                     return Err(invalid(format!("expected one {name} column")));
                 }
@@ -282,16 +282,10 @@ fn summarize(reader: &mut impl BufRead) -> io::Result<Summary> {
                     .ok_or_else(|| invalid("short TSV row"))
             })
             .collect::<io::Result<Vec<_>>>()?;
-        let time = row[0];
-        let unit = row[2];
+        let unit = row[3];
         summary.count += 1;
-        if !time.is_empty() {
-            if summary.first.is_empty() {
-                summary.first = time.into();
-            }
-            summary.last = time.into();
-        }
-        if let Ok(value) = row[1].parse::<f64>() {
+        *summary.time_fields.entry(row[1].into()).or_default() += 1;
+        if let Ok(value) = row[2].parse::<f64>() {
             if !value.is_finite() {
                 return Err(invalid("numeric value is not finite"));
             }
@@ -355,58 +349,44 @@ fn kinds(path: &Path, output: &mut String) -> io::Result<(u64, usize)> {
             Err(error) => return Err(at(&entries, error)),
         };
         let loinc = code.strip_prefix("loinc-").unwrap();
-        if summary.count == 0 {
-            append(
-                output,
-                &format!("### {fallback}\n\nLOINC {loinc} has 0 recorded entries. No data.\n\n"),
-            )?;
-            continue;
-        }
 
-        // Use the supplied name and latest value without recomputing that answer
+        // Use the supplied name when present, without requiring a nonempty value
         total += summary.count;
-        populated += 1;
-        let name = text(&kind.join("name"))?;
-        let latest = text(&kind.join("latest/value"))?;
-        let unit = match text(&kind.join("latest/unit")) {
-            Ok(unit) => unit,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => String::new(),
+        populated += usize::from(summary.count > 0);
+        let name = match text(&kind.join("name")) {
+            Ok(name) => name,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => fallback.into(),
             Err(error) => return Err(error),
         };
         append(
             output,
             &format!(
                 "### {}\n\nLOINC {loinc} has {} recorded entries.\n\n",
-                cell(name.trim_end_matches('\n')),
+                cell(&name),
                 summary.count
             ),
         )?;
         let rows = [
-            (
-                "First time",
-                cell(if summary.first.is_empty() {
-                    "Unknown"
-                } else {
-                    &summary.first
-                }),
-            ),
-            (
-                "Last time",
-                cell(if summary.last.is_empty() {
-                    "Unknown"
-                } else {
-                    &summary.last
-                }),
-            ),
             ("Minimum", extrema(&summary, false)),
             ("Maximum", extrema(&summary, true)),
-            (
-                "Latest",
-                quantity(latest.trim_end_matches('\n'), unit.trim_end_matches('\n')),
-            ),
         ]
         .map(|(label, value)| [label.to_owned(), value]);
         table(output, ["Measure", "Recorded value"], &rows)?;
+
+        // Show only time fields present in the records
+        let fields = summary.time_fields;
+        let rows: Vec<_> = fields
+            .iter()
+            .take(MAX_ROWS)
+            .map(|(field, count)| {
+                [
+                    cell(if field.is_empty() { "None" } else { field }),
+                    count.to_string(),
+                ]
+            })
+            .collect();
+        table(output, ["Recorded time field", "Entries"], &rows)?;
+        omitted(output, fields.len(), "time fields")?;
     }
     Ok((total, populated))
 }
@@ -481,11 +461,106 @@ fn omitted(output: &mut String, count: usize, noun: &str) -> io::Result<()> {
     Ok(())
 }
 
-/// Lists supplied answer names and kinds, or reports unavailable data.
-fn answers(path: &Path, title: &str, optional: bool, output: &mut String) -> io::Result<()> {
+/// Recorded coding system and code, with an empty system when unspecified.
+type Coding = (String, String);
+
+/// Record counts and their recorded statuses for one code or an absent code.
+#[derive(Default)]
+struct Records {
+    /// Number of records containing this code, counting duplicates once.
+    count: u64,
+    /// Number of records carrying each status, with `None` for no status code.
+    statuses: BTreeMap<Option<Coding>, u64>,
+}
+
+/// Collects distinct system and code pairs without interpreting their meaning.
+fn codings(concept: &Value) -> BTreeSet<Coding> {
+    concept["coding"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|coding| {
+            let code = coding["code"].as_str().filter(|code| !code.is_empty())?;
+            let system = coding["system"].as_str().unwrap_or_default();
+            Some((system.into(), code.into()))
+        })
+        .collect()
+}
+
+/// Counts clinical records by code and status without selecting a status by time.
+fn count_records(
+    reader: &mut impl BufRead,
+    resource_type: &str,
+) -> io::Result<BTreeMap<Option<Coding>, Records>> {
+    let mut records = BTreeMap::<Option<Coding>, Records>::new();
+    scan(reader, |line| {
+        let entry: Value =
+            serde_json::from_str(line).map_err(|_| invalid("invalid clinical JSON"))?;
+        if entry["resourceType"] != resource_type {
+            return Err(invalid(format!("clinical entry is not a {resource_type}")));
+        }
+
+        // Codeable concepts and prescription statuses have different shapes
+        let (codes, statuses) = if resource_type == "Condition" {
+            (codings(&entry["code"]), codings(&entry["clinicalStatus"]))
+        } else {
+            let statuses = entry["status"]
+                .as_str()
+                .filter(|status| !status.is_empty())
+                .map(|status| (String::new(), status.into()))
+                .into_iter()
+                .collect();
+            (codings(&entry["medicationCodeableConcept"]), statuses)
+        };
+        let mut codes: BTreeSet<_> = codes.into_iter().map(Some).collect();
+        let mut statuses: BTreeSet<_> = statuses.into_iter().map(Some).collect();
+        if codes.is_empty() {
+            codes.insert(None);
+        }
+        if statuses.is_empty() {
+            statuses.insert(None);
+        }
+
+        // A record can contribute to several codes and several recorded statuses
+        for code in codes {
+            let record = records.entry(code).or_default();
+            record.count += 1;
+            for status in &statuses {
+                *record.statuses.entry(status.clone()).or_default() += 1;
+            }
+        }
+        Ok(())
+    })?;
+    Ok(records)
+}
+
+/// Labels a coding while retaining unfamiliar systems and unspecified systems.
+fn coding_label(coding: &Coding, status: bool) -> String {
+    let (system, code) = coding;
+    let label = match system.as_str() {
+        "http://snomed.info/sct" => "SNOMED CT",
+        "http://www.nlm.nih.gov/research/umls/rxnorm" => "RxNorm",
+        "http://terminology.hl7.org/CodeSystem/condition-clinical" if status => {
+            return cell(code);
+        }
+        "" if status => return format!("{} (system unspecified)", cell(code)),
+        "" => "System unspecified",
+        other => other,
+    };
+    format!("{} {}", cell(label), cell(code))
+}
+
+/// Reports code and recorded status counts, or reports unavailable clinical data.
+fn clinical(
+    path: &Path,
+    resource_type: &str,
+    title: &str,
+    optional: bool,
+    output: &mut String,
+) -> io::Result<()> {
     append(output, &format!("### {title}\n\n"))?;
-    let entries = match fs::read_dir(path) {
-        Ok(entries) => entries,
+    let file = match File::open(path) {
+        Ok(file) => file,
         Err(error) if optional && unavailable(&error) => {
             append(
                 output,
@@ -499,25 +574,54 @@ fn answers(path: &Path, title: &str, optional: bool, output: &mut String) -> io:
         }
         Err(error) => return Err(at(path, error)),
     };
-    let mut names = Vec::new();
-    for child in children(entries).map_err(|error| at(path, error))? {
-        let kind = child.file_name().unwrap().to_string_lossy().into_owned();
-        names.push((
-            text(&child.join("name"))?.trim_end_matches('\n').to_owned(),
-            kind,
-        ));
-    }
-    names.sort();
-    if names.is_empty() {
+    let records =
+        count_records(&mut BufReader::new(file), resource_type).map_err(|error| at(path, error))?;
+    if records.is_empty() {
         append(output, "No data.\n\n")?;
     } else {
-        let rows: Vec<_> = names
-            .iter()
-            .take(MAX_ROWS)
-            .map(|(name, kind)| [cell(name), format!("`{kind}`")])
-            .collect();
-        table(output, ["Recorded name", "Kind"], &rows)?;
-        omitted(output, names.len(), "names")?;
+        let field = if resource_type == "Condition" {
+            "clinicalStatus"
+        } else {
+            "status"
+        };
+        append(
+            output,
+            &format!("Counts by code and recorded `{field}`.\n\n"),
+        )?;
+        let mut rows = Vec::new();
+        for (code, record) in records.iter().take(MAX_ROWS) {
+            let mut statuses: Vec<_> = record
+                .statuses
+                .iter()
+                .take(MAX_ROWS)
+                .map(|(status, count)| {
+                    let label = match status {
+                        Some(coding) if resource_type == "Condition" => coding_label(coding, true),
+                        Some((_, status)) => cell(status),
+                        None => "Not recorded".into(),
+                    };
+                    format!("{label}: {count}")
+                })
+                .collect();
+            if record.statuses.len() > MAX_ROWS {
+                statuses.push(format!(
+                    "{} more statuses omitted",
+                    record.statuses.len() - MAX_ROWS
+                ));
+            }
+            rows.push([
+                code.as_ref()
+                    .map_or_else(|| "Not recorded".into(), |code| coding_label(code, false)),
+                record.count.to_string(),
+                statuses.join("; "),
+            ]);
+        }
+        table(
+            output,
+            ["Code", "Records", "Recorded status (records)"],
+            &rows,
+        )?;
+        omitted(output, records.len(), "codes")?;
     }
     Ok(())
 }
@@ -632,11 +736,11 @@ mod tests {
     /// Keeps units separate and accepts extra columns without assuming their order.
     #[test]
     fn test_mixed_units_and_reordered_columns() {
-        let input = "source\tunit\ttime\tvalue\textra\na\tkg\t2025-01-01T00:00:00Z\t70.5\tx\nb\t[lb_av]\t2025-01-02T00:00:00Z\t154\tx\na\tkg\t2025-01-03T00:00:00Z\t70\tx\n";
+        let input = "source\tunit\ttime\tvalue\textra\ttime_field\na\tkg\t2025-01-03T09:00:00+02:00\t70.5\tx\teffectiveDateTime\nb\t[lb_av]\t2025-01-01\t154\tx\teffectiveDateTime\na\tkg\t2024-12/2025-01\t70\tx\teffectivePeriod\n";
         let summary = summarize(&mut input.as_bytes()).unwrap();
         assert_eq!(summary.count, 3);
-        assert_eq!(summary.first, "2025-01-01T00:00:00Z");
-        assert_eq!(summary.last, "2025-01-03T00:00:00Z");
+        assert_eq!(summary.time_fields.get("effectiveDateTime"), Some(&2));
+        assert_eq!(summary.time_fields.get("effectivePeriod"), Some(&1));
         assert_eq!(summary.extrema.get("kg"), Some(&(70.0, 70.5)));
         assert_eq!(summary.extrema.get("[lb_av]"), Some(&(154.0, 154.0)));
     }
@@ -644,12 +748,94 @@ mod tests {
     /// Counts text results and missing times without inventing numeric extrema.
     #[test]
     fn test_text_results_and_missing_times() {
-        let summary =
-            summarize(&mut "time\tvalue\tunit\tsource\n\tNo growth\t\ta\n".as_bytes()).unwrap();
-        assert_eq!(summary.count, 1);
-        assert_eq!(summary.first, "");
-        assert_eq!(summary.last, "");
+        let summary = summarize(
+            &mut "time\ttime_field\tvalue\tunit\tsource\n\t\tNo growth\t\ta\n\teffectiveTiming\tUnknown\t\tb\n".as_bytes(),
+        ).unwrap();
+        assert_eq!(summary.count, 2);
+        assert_eq!(summary.time_fields.get(""), Some(&1));
+        assert_eq!(summary.time_fields.get("effectiveTiming"), Some(&1));
         assert!(summary.extrema.is_empty());
+    }
+
+    /// Counts each time field without requiring a comparable or parseable time.
+    #[test]
+    fn test_time_fields_without_time_interpretation() {
+        let input = "time\ttime_field\tvalue\tunit\tsource\n2025\teffectiveDateTime\t1\tkg\ta\n2025-01-02T09:00:00\teffectiveDateTime\t2\tkg\ta\n/2025-01\teffectivePeriod\t3\tkg\ta\n2025-01-02T09:00:00.000Z\teffectiveInstant\t4\tkg\ta\nnot a date\tissued\t5\tkg\ta\n";
+        let summary = summarize(&mut input.as_bytes()).unwrap();
+        assert_eq!(summary.count, 5);
+        assert_eq!(summary.time_fields.get("effectiveDateTime"), Some(&2));
+        for field in ["effectivePeriod", "effectiveInstant", "issued"] {
+            assert_eq!(summary.time_fields.get(field), Some(&1), "{field}");
+        }
+        assert_eq!(summary.extrema.get("kg"), Some(&(1.0, 5.0)));
+    }
+
+    /// Keeps conflicting statuses and missing fields without counting duplicate codes.
+    #[test]
+    fn test_condition_records_keep_each_status() {
+        let input = r#"{"resourceType":"Condition","code":{"coding":[{"system":"s","code":"a"},{"system":"s","code":"a"},{"system":"t","code":"a"}]},"clinicalStatus":{"coding":[{"system":"s","code":"active"},{"system":"s","code":"active"},{"system":"t","code":"active"}]},"onsetDateTime":"2030","extra":true}
+{"resourceType":"Condition","code":{"coding":[{"system":"s","code":"a"}]},"clinicalStatus":{"coding":[{"system":"s","code":"resolved"}]},"onsetDateTime":"2020"}
+{"resourceType":"Condition","code":{"coding":[{"system":"s","code":"a"}]}}
+{"resourceType":"Condition"}
+"#;
+        let records = count_records(&mut input.as_bytes(), "Condition").unwrap();
+        let condition = &records[&Some(("s".into(), "a".into()))];
+        assert_eq!(condition.count, 3);
+        assert_eq!(condition.statuses[&Some(("s".into(), "active".into()))], 1);
+        assert_eq!(condition.statuses[&Some(("t".into(), "active".into()))], 1);
+        assert_eq!(
+            condition.statuses[&Some(("s".into(), "resolved".into()))],
+            1
+        );
+        assert_eq!(condition.statuses[&None], 1);
+        assert_eq!(records[&Some(("t".into(), "a".into()))].count, 1);
+        assert_eq!(records[&None].count, 1);
+        assert_eq!(records[&None].statuses[&None], 1);
+    }
+
+    /// Counts prescription strings and leaves reference-only medication codes absent.
+    #[test]
+    fn test_prescription_records_and_missing_codes() {
+        let input = r#"{"resourceType":"MedicationRequest","medicationCodeableConcept":{"coding":[{"code":"a"},{"code":"a"}]},"status":"active","authoredOn":"2030","extra":true}
+{"resourceType":"MedicationRequest","medicationCodeableConcept":{"coding":[{"code":"a"}]},"status":"completed","authoredOn":"2020"}
+{"resourceType":"MedicationRequest","medicationCodeableConcept":{"coding":[{"code":"a"}]}}
+{"resourceType":"MedicationRequest","medicationReference":{"entry":"1111111111111111"},"status":"active"}
+"#;
+        let records = count_records(&mut input.as_bytes(), "MedicationRequest").unwrap();
+        let prescription = &records[&Some((String::new(), "a".into()))];
+        assert_eq!(prescription.count, 3);
+        assert_eq!(
+            prescription.statuses[&Some((String::new(), "active".into()))],
+            1
+        );
+        assert_eq!(
+            prescription.statuses[&Some((String::new(), "completed".into()))],
+            1
+        );
+        assert_eq!(prescription.statuses[&None], 1);
+        assert_eq!(records[&None].count, 1);
+        assert_eq!(
+            records[&None].statuses[&Some((String::new(), "active".into()))],
+            1
+        );
+    }
+
+    /// Rejects malformed JSON and a different clinical type with specific errors.
+    #[test]
+    fn test_invalid_clinical_records() {
+        for (input, expected) in [
+            ("{", "line 1: invalid clinical JSON"),
+            (
+                r#"{"resourceType":"Observation"}"#,
+                "line 1: clinical entry is not a Condition",
+            ),
+        ] {
+            let error = count_records(&mut input.as_bytes(), "Condition")
+                .err()
+                .unwrap();
+            assert_eq!(error.kind(), io::ErrorKind::InvalidData, "{input}");
+            assert_eq!(error.to_string(), expected, "{input}");
+        }
     }
 
     /// Distinguishes missing headers, short rows and nonfinite numeric readings.
@@ -659,11 +845,15 @@ mod tests {
             ("", "entries has no TSV header"),
             ("value\tunit\tsource\n", "line 1: expected one time column"),
             (
-                "time\tvalue\tunit\tsource\ntime\t1\tkg\n",
+                "time\tvalue\tunit\tsource\n",
+                "line 1: expected one time_field column",
+            ),
+            (
+                "time\ttime_field\tvalue\tunit\tsource\ntime\teffectiveDateTime\t1\tkg\n",
                 "line 2: short TSV row",
             ),
             (
-                "time\tvalue\tunit\tsource\ntime\tNaN\tkg\ta\n",
+                "time\ttime_field\tvalue\tunit\tsource\ntime\teffectiveDateTime\tNaN\tkg\ta\n",
                 "line 2: numeric value is not finite",
             ),
         ] {

@@ -32,22 +32,31 @@ there.
 
 `v1/health/` holds handwritten, invented records for
 [13-health-summary](../apps/13-health-summary). The four measurement kinds
-contain 10 entries from two opaque sources. They include a year boundary,
-two heart rate readings at the same time, body weight in kilograms and
-pounds, and systolic and diastolic blood pressure in `mm[Hg]`.
+contain 10 entries from two opaque sources. Recorded times include a full
+timestamp with a zone and fractional seconds, a date, a timestamp without
+a zone and a period with month precision. The rows follow appearance order,
+without sorting by time. Systolic pressure uses `effectiveInstant` and
+`issued`; diastolic pressure includes `effectiveTiming` and no time field.
+Body weight uses kilograms and pounds; blood pressure uses `mm[Hg]`.
 
 Four Observation records exercise repeated category codes, multiple
-categories and an uncategorized result. The condition list holds Asthma
-(`snomed-195967001`) and Essential hypertension (`snomed-59621000`). The
-medication list holds Lisinopril (`rxnorm-29046`) and Simvastatin 20 MG oral
-tablet (`rxnorm-312961`). Two short ECGs have 3 channels over 4 sample rows
-at 10ms intervals, and 1 channel over 3 sample rows at 2ms intervals.
-One sample uses the `E` error marker. Their
-reported lengths are 0.04s and 0.006s. These samples are invented numbers,
-not physiological waveforms.
+categories and an uncategorized result. Four Condition records use SNOMED CT
+codes `195967001` (Asthma) and `59621000` (Essential hypertension).
+The three Asthma records carry `active`, `resolved` and no `clinicalStatus`;
+the hypertension record carries `active`. Four MedicationRequest records
+use RxNorm codes `29046` (Lisinopril) and `312961` (Simvastatin 20 MG oral
+tablet). Two Lisinopril records carry `active`, one carries `completed`,
+and the Simvastatin record has no `status`. These are recorded statuses,
+not claims about present health or medication use. Clinical codings contain
+system URIs and codes, without display names or narrative.
+
+Two short ECGs have 3 channels over 4 sample rows at 10ms intervals, and
+1 channel over 3 sample rows at 2ms intervals. One sample uses the `E` error
+marker. Their reported lengths are 0.04s and 0.006s. These samples are
+invented numbers, not physiological waveforms.
 
 The default root supplies all required and optional health grants.
-`OPTIONAL=off` leaves medications and ECGs unmounted. The `no-call` and
+`OPTIONAL=off` leaves prescriptions and ECGs unmounted. The `no-call` and
 `unanswered` roots contain no health paths, so the runner stops at a missing
 required grant before this app's processing pass.
 
@@ -58,12 +67,16 @@ starting the app. An empty mounted directory can model an absent `entries`
 file when running the module directly.
 
 Health value files hold exactly their value with no trailing newline,
-including `name`, `latest/value`, `latest/unit`, `latest/time`, `onset`,
-`since` and a signal's `info`. An unknown or empty value is absent (ENOENT)
-and its directory does not list it. Measurement TSV keeps one newline
-after the header and each row. Observation NDJSON and signal sample TSV
-keep one newline after each row. Measurement TSV uses `time`, `value`,
-`unit`, `source` in that order; signal JSON uses `period` in milliseconds. The
+including `name` and a signal's `info`. An unknown or empty value is absent
+(ENOENT) and its directory does not list it. Kind directories contain only
+`name` and `entries`. Condition and MedicationRequest records live under
+`clinical/<type>/entries`, beside Observation records.
+
+Measurement TSV keeps one newline after the header and each row. Clinical
+NDJSON and signal sample TSV keep one newline after each row. Measurement
+TSV uses `time`, `time_field`, `value`, `unit`, `source` in that order.
+A period uses `start/end`, and missing cells stay empty. Signal JSON uses
+`period` in milliseconds. The
 [health path guide](../docs/03-data-paths.md#health-records) describes these
 formats. Measurements, dates, source identifiers and recording identifiers
 are invented. Code identifiers and unit spellings follow the interface.
