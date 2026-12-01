@@ -28,6 +28,26 @@ test_manifest_facts() {
   diff "$work/manifest-expected" "$work/manifest-facts" || fail "manifest reader $1"
 }
 
+# Check the rejection reason in both fact and task parsing modes.
+test_health_rejected() {
+  cat > "$work/health-manifest"
+  for mode in facts pins; do
+    if [ "$mode" = facts ]; then
+      set -- -f tools/manifest.awk
+    else
+      set -- -v task=pins -f tools/manifest.awk -f tools/task.awk
+    fi
+    if OPTIONAL=off LC_ALL=C awk -v task_path=health-test "$@" "$work/health-manifest" \
+      > "$work/health-facts" 2> "$work/health-error"; then
+      fail "health manifest accepted in $mode mode"
+    else
+      printf '%s\n' 'error: health-test: cannot read manifest: [reads] health tree version is unsupported' \
+        > "$work/health-expected"
+      diff "$work/health-expected" "$work/health-error" || fail "health manifest rejection in $mode mode"
+    fi
+  done
+}
+
 # Check table, dotted and inline declarations while descriptions stay opaque.
 check_manifest_reader() {
   reader_failures=$failures
@@ -194,6 +214,46 @@ items = [{outputs = {fake = {}}}]
 items = [[{apps = {fake = {}}}]]
 [outputs.value]
 TOML
+
+  # Health versions work in table, dotted and inline declarations
+  test_manifest_facts health_table 'paths v1/health/measurements' <<'TOML'
+manifest = 1
+[reads]
+health = '1.0'
+paths = ['v1/health/measurements']
+TOML
+  test_manifest_facts health_dotted 'optional v1/health/signals' <<'TOML'
+manifest = 1
+reads.optional = ['v1/health/signals']
+reads.health = '1.0'
+TOML
+  test_manifest_facts health_inline 'paths v1/health' <<'TOML'
+manifest = 1
+reads = { paths = ['v1/health'], health = '1.0' }
+TOML
+
+  # Every health grant needs a supported version, even with optional mounts off
+  for grant in paths optional; do
+    for version in '' "health = '2.0'" "health = '0.0'" "health = '1.1'" \
+      "health = '1'" "health = '1.0.0'" "health = '01.0'" "health = '1.00'" \
+      "health = '+1.0'" "health = '1.-1'" "health = ' 1.0'" "health = '1.0 '" \
+      "health = ''" 'health = 1.0' 'health = false' 'health = []' 'health = {}'; do
+      test_health_rejected <<TOML
+manifest = 1
+[reads]
+$grant = ['v1/health/signals']
+$version
+TOML
+    done
+  done
+  for grants in '' 'paths = []' "paths = ['v1/genome']" "optional = ['v1/healthier']"; do
+    test_health_rejected <<TOML
+manifest = 1
+[reads]
+health = '1.0'
+$grants
+TOML
+  done
 
   [ "$reader_failures" -ne "$failures" ] || echo "checked the manifest reader"
 }
