@@ -21,9 +21,25 @@ make run APP=13-health-summary FIXTURES=fixtures/no-call
 make run APP=13-health-summary FIXTURES=fixtures/unanswered
 ```
 
-The app declares health tree version 1.0 and requires four measurement leaves
-and the conditions group. Medications and signals are optional. A group grant
-includes all its descendants; a directory listing `codes` is a leaf.
+Health Summary 1.0.0 declares health tree version 1.0. Its four required
+measurement grants are:
+
+- `v1/health/measurements/heart/heart-rate`
+- `v1/health/measurements/body/body-weight`
+- `v1/health/measurements/heart/blood-pressure/systolic-blood-pressure`
+- `v1/health/measurements/heart/blood-pressure/diastolic-blood-pressure`
+
+The conditions group is required. Medications and signals are optional.
+A group grant includes all its descendants; a directory listing `codes` is
+a leaf. Node ids are readable names kept stable within a breaking version,
+even if display names change. Apps copy paths from the tree rather than
+build them from names or codes. A leaf may carry several equivalent codes.
+
+Prescription leaves use the plain medication name. Administration names
+end in " (given)", and Medication resource names end in " (medication record)".
+Both fixture ECGs appear under `signals/ecg-recording`; the 3-channel
+recording also appears under `signals/ecg-lead-i` and counts once.
+
 The default root supplies all seven grants. Both smaller roots lack the
 required health paths, so the local runner stops before processing there.
 The [fixture guide](../../fixtures/README.md#health-records) describes the

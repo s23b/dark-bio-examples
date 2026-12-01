@@ -33,13 +33,22 @@ there.
 `v1/health/` holds handwritten, invented records for
 [13-health-summary](../apps/13-health-summary) at their paths in health tree
 version 1.0. Groups are plain directories. Each leaf has the tree's exact
-`name` and `codes`. The four measurement leaves
-contain 10 entries from two opaque sources. Recorded times include a full
-timestamp with a zone and fractional seconds, a date, a timestamp without
-a zone and a period with month precision. The rows follow appearance order,
-without sorting by time. Systolic pressure uses `effectiveInstant` and
-`issued`; diastolic pressure includes `effectiveTiming` and no time field.
-Body weight uses kilograms and pounds; blood pressure uses `mm[Hg]`.
+`name` and all its `codes` keys in tree order. Node ids are readable names,
+kept stable within a breaking version even if display names change. Apps
+copy paths from the tree rather than build them from names or codes.
+
+The four measurement leaves are `measurements/heart/heart-rate`,
+`measurements/body/body-weight`,
+`measurements/heart/blood-pressure/systolic-blood-pressure` and
+`measurements/heart/blood-pressure/diastolic-blood-pressure`. Systolic blood
+pressure carries LOINC `8480-6`, SNOMED CT `271649006` and local device code
+`bp-s`, in that order. The leaves contain 10 entries from two opaque sources.
+Recorded times include a full timestamp with a zone and fractional seconds,
+a date, a timestamp without a zone and a period with month precision.
+The rows follow appearance order, without sorting by time. Systolic pressure
+uses `effectiveInstant` and `issued`; diastolic pressure includes
+`effectiveTiming` and no time field. Body weight uses kilograms and pounds;
+blood pressure uses `mm[Hg]`.
 
 Five Condition records use SNOMED CT codes `195967001` (Asthma), `59621000`
 (Essential hypertension) and `233678006` (Childhood asthma). Three Asthma
@@ -53,7 +62,9 @@ Four MedicationRequest records use RxNorm codes `866924` (Metoprolol tartrate
 25 MG oral tablet) and `312961` (Simvastatin 20 MG oral tablet). Two Metoprolol
 records carry `active`, one carries `completed`, and the Simvastatin record
 has no `status`. A Medication record for Ticagrelor 90 MG oral tablet
-(`1116635`) exercises the separate count of other resource types.
+(`1116635`) exercises the separate count of other resource types. Its leaf
+name is "Ticagrelor 90 MG oral tablet (medication record)". Prescription
+leaves use the plain medication name; administration names end in " (given)".
 Every clinical code has a leaf in tree 1.0. These are recorded statuses,
 not claims about present health or medication use. Clinical codings contain
 system URIs and codes, without display names or narrative.
@@ -62,11 +73,10 @@ Two short ECGs have 3 channels over 4 sample rows at 10ms intervals, and
 1 channel over 3 sample rows at 2ms intervals. One sample uses the `E` error
 marker. Their reported lengths are 0.04s and 0.006s. These samples are
 invented numbers, not physiological waveforms.
-The 3-channel recording appears under both
-`signals/mdc-131328-observation-code` and
-`signals/mdc-131329-observation-component-code`, with identity
-`7777777777777777` in each. The 1-channel recording appears under
-`signals/loinc-11524-6-observation-code` with identity `8888888888888888`.
+Both recordings appear under `signals/ecg-recording`, whose keys are
+LOINC `11524-6` and MDC `131328`, in that order. The 3-channel recording
+also appears under `signals/ecg-lead-i`, with identity `7777777777777777`
+in each leaf. The 1-channel recording has identity `8888888888888888`.
 The report counts each identity once.
 
 The default root supplies all required and optional health grants.
