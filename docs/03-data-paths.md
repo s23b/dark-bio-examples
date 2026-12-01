@@ -216,11 +216,12 @@ paths in tree version 1.0. A `+` marks a grantable directory.
 v1/health/ +
   measurements/ +
     heart/ +
-      loinc-8867-4-observation-code/ +
-      loinc-8480-6-observation-component-code/ +
-      loinc-8462-4-observation-component-code/ +
+      heart-rate/ +
+      blood-pressure/ +
+        systolic-blood-pressure/ +
+        diastolic-blood-pressure/ +
     body/ +
-      loinc-29463-7-observation-code/ +
+      body-weight/ +
   clinical-records/ +
     conditions/ +
     medications/ +
@@ -231,8 +232,12 @@ The app requires the four measurement leaves for heart rate, systolic and
 diastolic blood pressure, and body weight. It also requires the
 `v1/health/clinical-records/conditions` group. The
 `v1/health/clinical-records/medications` and `v1/health/signals` groups are
-optional. Copy paths from the tree the Ark supplies. Never build a leaf path
-from a code; leaf naming is not a contract.
+optional.
+
+Node ids are readable, kebab-case English names. Siblings have distinct ids
+and names. Ids stay fixed within a breaking version, even if a display name
+changes. Copy paths from the tree the Ark supplies; never build them from
+names or codes.
 
 Every tree node is a directory, whether or not the owner has data in it.
 A group lists only its children's ids and has no files of its own. A grant
@@ -243,10 +248,14 @@ A leaf lists `name` and `codes`. `name` is its display name, with no trailing
 newline. `codes` is UTF-8 TSV without a header, with one
 `context<TAB>system<TAB>code` line per key and a newline after every line.
 For example, heart rate has context `Observation.code`, system
-`http://loinc.org` and code `8867-4`. A readings leaf also lists `entries`,
-a records leaf lists `records`, and a signals leaf lists recording
-directories. Apps walking a group identify leaves by the presence of `codes`
-in the directory listing and sort child names before descending.
+`http://loinc.org` and code `8867-4`. A leaf can hold several keys that mean
+the same thing. Systolic blood pressure holds LOINC `8480-6`, SNOMED CT
+`271649006` and local device code `bp-s`, in that order.
+
+A readings leaf also lists `entries`, a records leaf lists `records`, and
+a signals leaf lists recording directories. Apps walking a group identify
+leaves by the presence of `codes` in the directory listing and sort child
+names before descending.
 
 A leaf without the owner's data still lists its files. Its `entries` holds
 only the header, its `records` is empty, or it lists no recordings. These
@@ -337,6 +346,10 @@ identity, without the original reference or display text.
   `Medication` and `MedicationAdministration`. The app counts these by
   `resourceType` in one line and excludes them from prescription counts.
 
+Medication leaf names identify the record type. Prescriptions use the plain
+name, administrations end in " (given)", and Medication resources end in
+" (medication record)".
+
 The app walks all leaves of each granted group and keeps each `id` once.
 It groups conditions and prescriptions by exact system and code. It
 counts each code once per record, with a count for each distinct recorded
@@ -351,9 +364,11 @@ does not use row order to select records and prints supplied times unchanged.
 
 ### ECG recordings
 
-The app walks the `v1/health/signals` group. Each signals leaf lists one
-directory per recording, named with 16 lowercase hexadecimal digits, beside
-`name` and `codes`. A recording directory holds `info` and `samples`.
+The app walks the `v1/health/signals` group. Its `ecg-recording` leaf holds
+both LOINC `11524-6` and MDC `131328`; `ecg-lead-i` holds MDC `131329`.
+Each signals leaf lists one directory per recording, named with 16 lowercase
+hexadecimal digits, beside `name` and `codes`. A recording directory holds
+`info` and `samples`.
 The same recording can appear under several leaves with the same identity;
 the app reports it once. `info` holds one UTF-8 JSON object with no trailing
 newline. Its fields are `system`, `code`, `start`, `period`, `channels`, `unit` and

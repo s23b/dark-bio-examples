@@ -12,23 +12,15 @@ const MAX_REPORT_BYTES: usize = 1024 * 1024;
 const MAX_ROWS: usize = 20;
 /// Required leaf paths in report order, with LOINC codes and fallback names.
 const READINGS: [(&str, &str, &str); 4] = [
+    ("measurements/heart/heart-rate", "8867-4", "Heart rate"),
+    ("measurements/body/body-weight", "29463-7", "Body weight"),
     (
-        "measurements/heart/loinc-8867-4-observation-code",
-        "8867-4",
-        "Heart rate",
-    ),
-    (
-        "measurements/body/loinc-29463-7-observation-code",
-        "29463-7",
-        "Body weight",
-    ),
-    (
-        "measurements/heart/loinc-8480-6-observation-component-code",
+        "measurements/heart/blood-pressure/systolic-blood-pressure",
         "8480-6",
         "Systolic blood pressure",
     ),
     (
-        "measurements/heart/loinc-8462-4-observation-component-code",
+        "measurements/heart/blood-pressure/diastolic-blood-pressure",
         "8462-4",
         "Diastolic blood pressure",
     ),
@@ -48,10 +40,10 @@ version = "1.0.0"
 [reads]
 health = "1.0"
 paths = [
-    "v1/health/measurements/heart/loinc-8867-4-observation-code",
-    "v1/health/measurements/body/loinc-29463-7-observation-code",
-    "v1/health/measurements/heart/loinc-8480-6-observation-component-code",
-    "v1/health/measurements/heart/loinc-8462-4-observation-component-code",
+    "v1/health/measurements/heart/heart-rate",
+    "v1/health/measurements/body/body-weight",
+    "v1/health/measurements/heart/blood-pressure/systolic-blood-pressure",
+    "v1/health/measurements/heart/blood-pressure/diastolic-blood-pressure",
     "v1/health/clinical-records/conditions",
 ]
 optional = [
@@ -76,10 +68,10 @@ Statuses are as each source recorded them and may be out of date. Times are show
 '''
 
 [listing.purposes]
-"v1/health/measurements/heart/loinc-8867-4-observation-code" = "Count heart rate entries and time fields, and show ranges by exact unit"
-"v1/health/measurements/body/loinc-29463-7-observation-code" = "Count body weight entries and time fields, and show ranges by exact unit"
-"v1/health/measurements/heart/loinc-8480-6-observation-component-code" = "Count systolic pressure entries and time fields, and show ranges by exact unit"
-"v1/health/measurements/heart/loinc-8462-4-observation-component-code" = "Count diastolic pressure entries and time fields, and show ranges by exact unit"
+"v1/health/measurements/heart/heart-rate" = "Count heart rate entries and time fields, and show ranges by exact unit"
+"v1/health/measurements/body/body-weight" = "Count body weight entries and time fields, and show ranges by exact unit"
+"v1/health/measurements/heart/blood-pressure/systolic-blood-pressure" = "Count systolic pressure entries and time fields, and show ranges by exact unit"
+"v1/health/measurements/heart/blood-pressure/diastolic-blood-pressure" = "Count diastolic pressure entries and time fields, and show ranges by exact unit"
 "v1/health/clinical-records/conditions" = "Count condition records by code and each recorded clinical status"
 "v1/health/clinical-records/medications" = "Optionally count prescription codes and statuses, and other medication types"
 "v1/health/signals" = "Optionally summarize ECG lengths, channel counts and sample counts"
