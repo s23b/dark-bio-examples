@@ -1,0 +1,1 @@
+{"authoredOn":"2025-01-03","id":"6666666666666664","intent":"order","medicationCodeableConcept":{"coding":[{"code":"312961","system":"http://www.nlm.nih.gov/research/umls/rxnorm"}]},"resourceType":"MedicationRequest"}

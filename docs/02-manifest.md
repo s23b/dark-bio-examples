@@ -57,6 +57,9 @@ joined ones included. Long text reads best in TOML literal strings, `'...'` and
 - **`paths`** lists the directories the app needs.
 - **`optional`** lists directories the owner may decline, which
   [Optional grants](#optional-grants) covers.
+- **`health`** declares the health tree version when either list names a
+  health path, as [Health tree version](03-data-paths.md#health-tree-version)
+  covers. It is omitted without health paths.
 
 An app that reads nothing leaves the table out.
 

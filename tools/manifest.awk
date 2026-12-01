@@ -3,6 +3,7 @@
 # The default facts omit unsupported names. The task planner uses the same
 # parser's ordered nodes, with strings held as octal escapes, including NUL.
 # This reads the manifest's tables, not every TOML type or every Ark rule.
+# Health grants require a compatible version of the local health tree, 1.0.
 #
 # Usage: LC_ALL=C awk -f tools/manifest.awk manifest.toml
 
@@ -288,12 +289,35 @@ function read_value(path,    grant, key, values, result) {
 # Byte values let octal escapes preserve control characters in bindings.
 BEGIN {
   for (byte = 1; byte < 256; byte++) ord[sprintf("%c", byte)] = byte
+  health_tree_version = "1.0"
 }
 
 # Normalize CRLF before strings and comments consume their own lines
 {
   sub(/\r$/, "")
   source = source $0 "\n"
+}
+
+# Check both grant lists before optional mounts can be declined.
+function check_health(    reads, lists, k, grants, i, path, health, version, value, requested, served, supported) {
+  reads = member(manifest_root, "reads")
+  split("paths optional", lists, " ")
+  for (k = 1; k <= 2; k++) {
+    grants = member(reads, lists[k])
+    for (i = 1; i <= sizes[grants]; i++) {
+      path = plain(node_value[entries[grants, i]])
+      if (path == "v1/health" || index(path, "v1/health/") == 1) health = 1
+    }
+  }
+  version = member(reads, "health")
+  value = plain(node_value[version])
+  if (node_type[version] == "string" && value ~ /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/) {
+    split(value, requested, ".")
+    split(health_tree_version, served, ".")
+    supported = requested[1] == served[1] && requested[2] + 0 <= served[2] + 0
+  }
+  if ((health && !supported) || (!health && version))
+    manifest_error("[reads] health tree version is unsupported")
 }
 
 # Parse the buffered document for facts or for the task's ordered nodes.
@@ -328,6 +352,7 @@ function parse_manifest(    table, array_table, key) {
     }
   }
   if (task && (!ok || kind != "end")) manifest_error("syntax")
+  check_health()
 }
 
 END {

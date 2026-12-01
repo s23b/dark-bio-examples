@@ -31,7 +31,9 @@ there.
 ## Health records
 
 `v1/health/` holds handwritten, invented records for
-[13-health-summary](../apps/13-health-summary). The four measurement kinds
+[13-health-summary](../apps/13-health-summary) at their paths in health tree
+version 1.0. Groups are plain directories. Each leaf has the tree's exact
+`name` and `codes`. The four measurement leaves
 contain 10 entries from two opaque sources. Recorded times include a full
 timestamp with a zone and fractional seconds, a date, a timestamp without
 a zone and a period with month precision. The rows follow appearance order,
@@ -39,14 +41,20 @@ without sorting by time. Systolic pressure uses `effectiveInstant` and
 `issued`; diastolic pressure includes `effectiveTiming` and no time field.
 Body weight uses kilograms and pounds; blood pressure uses `mm[Hg]`.
 
-Four Observation records exercise repeated category codes, multiple
-categories and an uncategorized result. Four Condition records use SNOMED CT
-codes `195967001` (Asthma) and `59621000` (Essential hypertension).
-The three Asthma records carry `active`, `resolved` and no `clinicalStatus`;
-the hypertension record carries `active`. Four MedicationRequest records
-use RxNorm codes `29046` (Lisinopril) and `312961` (Simvastatin 20 MG oral
-tablet). Two Lisinopril records carry `active`, one carries `completed`,
-and the Simvastatin record has no `status`. These are recorded statuses,
+Five Condition records use SNOMED CT codes `195967001` (Asthma), `59621000`
+(Essential hypertension) and `233678006` (Childhood asthma). Three Asthma
+records carry `active`, `resolved` and no `clinicalStatus`; the hypertension
+record carries `active`. Another active record carries both Asthma and
+Childhood asthma codes. It appears in both leaves with identity
+`5555555555555555`, so each code counts it once. Acute bronchitis
+(`10509002`) has a leaf with `name`, `codes` and an empty `records` file.
+
+Four MedicationRequest records use RxNorm codes `866924` (Metoprolol tartrate
+25 MG oral tablet) and `312961` (Simvastatin 20 MG oral tablet). Two Metoprolol
+records carry `active`, one carries `completed`, and the Simvastatin record
+has no `status`. A Medication record for Ticagrelor 90 MG oral tablet
+(`1116635`) exercises the separate count of other resource types.
+Every clinical code has a leaf in tree 1.0. These are recorded statuses,
 not claims about present health or medication use. Clinical codings contain
 system URIs and codes, without display names or narrative.
 
@@ -54,23 +62,30 @@ Two short ECGs have 3 channels over 4 sample rows at 10ms intervals, and
 1 channel over 3 sample rows at 2ms intervals. One sample uses the `E` error
 marker. Their reported lengths are 0.04s and 0.006s. These samples are
 invented numbers, not physiological waveforms.
+The 3-channel recording appears under both
+`signals/mdc-131328-observation-code` and
+`signals/mdc-131329-observation-component-code`, with identity
+`7777777777777777` in each. The 1-channel recording appears under
+`signals/loinc-11524-6-observation-code` with identity `8888888888888888`.
+The report counts each identity once.
 
 The default root supplies all required and optional health grants.
 `OPTIONAL=off` leaves prescriptions and ECGs unmounted. The `no-call` and
 `unanswered` roots contain no health paths, so the runner stops at a missing
 required grant before this app's processing pass.
 
-On an Ark with imported health data, a required kind can still read as
-absent and the app reports no data. The local runner cannot represent that
-with a missing required directory, because it rejects the grant before
-starting the app. An empty mounted directory can model an absent `entries`
-file when running the module directly.
+On an Ark, every tree node exists even without the owner's data. A readings
+leaf without data has a header-only `entries`, a records leaf has empty
+`records`, and a signals leaf lists no recordings. The app reports no data
+for these and for absent files. The local runner rejects a missing required
+directory before starting the app, so keep the directory and its metadata
+when modeling a leaf without data.
 
 Health value files hold exactly their value with no trailing newline,
-including `name` and a signal's `info`. An unknown or empty value is absent
-(ENOENT) and its directory does not list it. Kind directories contain only
-`name` and `entries`. Condition and MedicationRequest records live under
-`clinical/<type>/entries`, beside Observation records.
+including `name` and a signal's `info`. The `codes` file has one
+`context<TAB>system<TAB>code` line per key, with a newline after each.
+Readings leaves add `entries`, records leaves add `records`, and signals
+leaves add recording directories containing `info` and `samples`.
 
 Measurement TSV keeps one newline after the header and each row. Clinical
 NDJSON and signal sample TSV keep one newline after each row. Measurement
@@ -112,7 +127,8 @@ the text passed to it.
 Keep every file exactly as an Ark would serve it.
 
 - A file holds only its value, with no trailing newline. Leave a file out to
-  model an absent answer, and never leave one empty.
+  model an absent answer, and never leave one empty, except for health files
+  whose formats above define empty contents.
 - `files/reference-genome/build` names the assembly.
 - A `reference` holds exactly end - start + 1 forward-strand bases, with repeats
   in lowercase.

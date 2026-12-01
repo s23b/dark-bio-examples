@@ -100,6 +100,7 @@ names, for an app that needs a whole file.
   exactly.
 - **A file holds exactly its value**, with no trailing newline. An empty value,
   such as a gene without a biotype, is absent rather than an empty file.
+  Health record files use the line and empty-file rules below.
 - **Absent means no answer.** Opening a path that has no answer fails with "not
   found" (ENOENT). That's an ordinary outcome for an app to report.
 - **Other errors mean the data couldn't be read.** Damaged stored data and
@@ -209,68 +210,77 @@ Anything still left at several places lists nothing. Read each place through
 ## Health records
 
 [13-health-summary](../apps/13-health-summary) reads the following health
-paths. A `+` marks a grantable directory; each grant includes its descendants.
+paths in tree version 1.0. A `+` marks a grantable directory.
 
 ```text
-v1/health/
-  kinds/                       address kinds directly; this lists nothing
-    <kind>/ +
-      name
-      entries
-  clinical/
-    Observation/ +
-      entries
-    Condition/ +
-      entries
-    MedicationRequest/ +
-      entries
+v1/health/ +
+  measurements/ +
+    heart/ +
+      loinc-8867-4-observation-code/ +
+      loinc-8480-6-observation-component-code/ +
+      loinc-8462-4-observation-component-code/ +
+    body/ +
+      loinc-29463-7-observation-code/ +
+  clinical-records/ +
+    conditions/ +
+    medications/ +
   signals/ +
-    <id>/
-      info
-      samples
 ```
 
-The app requires `v1/health/kinds/loinc-8867-4` for heart rate,
-`loinc-29463-7` for body weight, `loinc-8480-6` for systolic blood pressure
-and `loinc-8462-4` for diastolic blood pressure. Each uses the same
-`v1/health/kinds/` prefix. It also requires
-`v1/health/clinical/Observation` and `v1/health/clinical/Condition`.
-`v1/health/clinical/MedicationRequest` and `v1/health/signals` are optional.
+The app requires the four measurement leaves for heart rate, systolic and
+diastolic blood pressure, and body weight. It also requires the
+`v1/health/clinical-records/conditions` group. The
+`v1/health/clinical-records/medications` and `v1/health/signals` groups are
+optional. Copy paths from the tree the Ark supplies. Never build a leaf path
+from a code; leaf naming is not a contract.
 
-Health grants are available once health data has been imported. A valid kind
-with no records is absent when read, even when the required grant is
-available. An app reports that as no data. Other read errors are failures.
-An absent optional view does not distinguish a declined grant from missing
-data. The local runner requires a fixture directory for every required grant.
+Every tree node is a directory, whether or not the owner has data in it.
+A group lists only its children's ids and has no files of its own. A grant
+can name any group or leaf and includes everything below it. Grant the
+narrowest nodes that answer the app's question.
 
-### Kind slugs
+A leaf lists `name` and `codes`. `name` is its display name, with no trailing
+newline. `codes` is UTF-8 TSV without a header, with one
+`context<TAB>system<TAB>code` line per key and a newline after every line.
+For example, heart rate has context `Observation.code`, system
+`http://loinc.org` and code `8867-4`. A readings leaf also lists `entries`,
+a records leaf lists `records`, and a signals leaf lists recording
+directories. Apps walking a group identify leaves by the presence of `codes`
+in the directory listing and sort child names before descending.
 
-A kind identifies a code and its coding system. The code keeps its spelling
-and uses only ASCII letters, digits, `.`, `_` and `-`. Empty codes and codes
-with any other character have no kind path. The recognized systems use these
-prefixes:
+A leaf without the owner's data still lists its files. Its `entries` holds
+only the header, its `records` is empty, or it lists no recordings. These
+all mean no data. Treat an absent file as no data too; other read errors
+are failures. An absent optional group does not distinguish a declined grant
+from missing data. The local runner requires a fixture directory for every
+required grant.
 
-| System               | Slug            |
-| -------------------- | --------------- |
-| LOINC                | `loinc-<code>`   |
-| SNOMED CT            | `snomed-<code>`  |
-| RxNorm               | `rxnorm-<code>`  |
-| ATC                  | `atc-<code>`     |
-| ICD-10 and ICD-10-CM  | `icd10-<code>`   |
-| MDC                  | `mdc-<code>`     |
+One record can appear under several leaves, one for each of its codes that
+has a leaf. Its `id` stays the same in each copy. Count each identity once
+when walking a group, including when collecting recordings.
 
-Other systems use `sys-<hash>-<code>`, where `hash` is the first eight
-lowercase hexadecimal digits of SHA-256 over the system URI's UTF-8 bytes.
-For example, heart rate is `loinc-8867-4`. Address the kind directly rather
-than listing `kinds/`.
+### Health tree version
+
+Any path equal to `v1/health` or below it, in `paths` or `optional`, requires
+`health` in `[reads]`:
+
+```toml
+[reads]
+health = "1.0"
+paths = ["v1/health/clinical-records/conditions"]
+```
+
+The string contains two decimal numbers, `breaking.additive`, without leading
+zeros. The Ark serves an app when the breaking number equals its tree's and
+the additive number is no greater than its tree's. A missing, malformed or
+incompatible version makes the app unsupported before the owner is asked.
+So does specifying `health` without any health path. Optional paths count
+even when the owner declines them. The local runner knows tree version 1.0
+and applies the same rule.
 
 ### Measurements
 
-`name` is the Ark's terminology name, or the system label and code for an
-unknown code. It is UTF-8 text with no trailing newline, absent (ENOENT)
-when the value is unknown or empty.
-
-`entries` is UTF-8 TSV with this header:
+A readings leaf's `entries` is UTF-8 TSV with this header:
 
 ```text
 time	time_field	value	unit	source
@@ -290,7 +300,7 @@ a zone. `time_field` identifies the selected field, using this preference:
 | None                | Empty; the `time_field` cell is empty too    |
 
 For example, times can be `2025-01-02T08:00:00.1200+02:00`, `2025-01-01`
-or `2025-01/2025-02`. Kind views do not compare, round or convert these
+or `2025-01/2025-02`. Readings do not compare, round or convert these
 times. Sampled readings repeat the resource's recorded time rather than
 deriving a time for each sample. Control characters in cells become spaces.
 
@@ -300,25 +310,21 @@ follow import receipt order, oldest first, then resource position, then
 component and sample order. A superseded resource appears at its retained
 copy's position. This is order of appearance, not a chronology of readings.
 
-A kind directory lists only `name` when nonempty and `entries`. A matching
-resource without readings still has an `entries` header. The app reports
-entry counts, numeric ranges per exact unit and counts of each time field,
-including none. It makes no first, last or latest selection.
+A matching resource without readings still has an `entries` header. The app
+reports entry counts, numeric ranges per exact unit and counts of each time
+field, including none. It makes no first, last or latest selection.
 
 ### Clinical records
 
-`clinical/<type>/entries` is UTF-8 NDJSON, one JSON object per row with a
-newline after each row. The file and its type directory are absent without
-clinical records of that type. Each object has a `resourceType` and an `id`
-of 16 lowercase hexadecimal digits. It contains selected structured FHIR
-fields, not a complete resource. Extra fields may appear and fields may be
+A records leaf's `records` is UTF-8 NDJSON, one JSON object per row with a
+newline after each row. The file is empty without matching records.
+Each object has a `resourceType` and an `id` of 16 lowercase hexadecimal digits.
+It contains selected structured FHIR fields, not a complete resource.
+Extra fields may appear and fields may be
 missing. Codings retain `system`, `version` and `code` when recorded, without
 display strings or narrative text. References carry an `entry` or `opaque`
 identity, without the original reference or display text.
 
-- Observation records include `category`, `code`, effective time fields and
-  result fields. The app counts `category[].coding[]` by system and code,
-  counting duplicate codings once per record.
 - Condition records carry `code.coding[]` and
   `clinicalStatus.coding[]`. Both contain coding objects, rather than a
   status string. Optional fields include `verificationStatus`, `category`,
@@ -327,8 +333,12 @@ identity, without the original reference or display text.
   and a string `status`. Other fields include `intent`, `statusReason`,
   `authoredOn` and structured `dosageInstruction`. A medication may instead
   have a `medicationReference`; the app does not resolve that reference.
+- The medications group also contains other resource types, such as
+  `Medication` and `MedicationAdministration`. The app counts these by
+  `resourceType` in one line and excludes them from prescription counts.
 
-The app groups conditions and prescriptions by exact system and code. It
+The app walks all leaves of each granted group and keeps each `id` once.
+It groups conditions and prescriptions by exact system and code. It
 counts each code once per record, with a count for each distinct recorded
 status and for missing statuses. Missing codes are counted separately.
 Statuses are as each source recorded them and may be out of date. These
@@ -336,15 +346,17 @@ counts do not establish whether a condition is active or a medication is
 current or being taken.
 
 Apps must not compare, round or convert recorded times to infer chronology
-or a current status. The current clinical view orders rows by clinical time
-then identity, and the ECG view below exposes a UTC start. The summary does
-not use row order to select records and prints supplied times unchanged.
+or a current status. The ECG files below expose a UTC start. The summary
+does not use row order to select records and prints supplied times unchanged.
 
 ### ECG recordings
 
-`signals` lists one directory per recording, named with 16 lowercase
-hexadecimal digits. `info` holds one UTF-8 JSON object with no trailing newline.
-Its fields are `system`, `code`, `start`, `period`, `channels`, `unit` and
+The app walks the `v1/health/signals` group. Each signals leaf lists one
+directory per recording, named with 16 lowercase hexadecimal digits, beside
+`name` and `codes`. A recording directory holds `info` and `samples`.
+The same recording can appear under several leaves with the same identity;
+the app reports it once. `info` holds one UTF-8 JSON object with no trailing
+newline. Its fields are `system`, `code`, `start`, `period`, `channels`, `unit` and
 `sample_count`. `start` is a UTC timestamp or `null`; `period` is the
 interval in milliseconds between sample rows; `sample_count` counts rows,
 not individual channel values.
