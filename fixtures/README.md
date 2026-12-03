@@ -37,12 +37,12 @@ version 1.0. Groups are plain directories. Each leaf has the tree's exact
 kept stable within a breaking version even if display names change. Apps
 copy paths from the tree rather than build them from names or codes.
 
-The four measurement leaves are `measurements/heart/heart-rate`,
-`measurements/body/body-weight`,
-`measurements/heart/blood-pressure/systolic-blood-pressure` and
-`measurements/heart/blood-pressure/diastolic-blood-pressure`. Systolic blood
-pressure carries LOINC `8480-6`, SNOMED CT `271649006` and local device code
-`bp-s`, in that order. The leaves contain 10 entries from two opaque sources.
+The four measurement leaves are `measurements/heart-rate`,
+`measurements/general-body-weight/body-weight`,
+`measurements/general-blood-pressure/systolic-blood-pressure` and
+`measurements/general-blood-pressure/diastolic-blood-pressure`. Systolic blood
+pressure carries LOINC `8480-6`. The leaves contain 10 entries from two opaque
+sources.
 Recorded times include a full timestamp with a zone and fractional seconds,
 a date, a timestamp without a zone and a period with month precision.
 The rows follow appearance order, without sorting by time. Systolic pressure
@@ -57,6 +57,9 @@ record carries `active`. Another active record carries both Asthma and
 Childhood asthma codes. It appears in both leaves with identity
 `5555555555555555`, so each code counts it once. Acute bronchitis
 (`10509002`) has a leaf with `name`, `codes` and an empty `records` file.
+Under `clinical-records/conditions`, hypertension is in
+`disorder-of-cardiovascular-system`; the other leaves are in
+`disorder-of-respiratory-system`. These groups follow SNOMED CT concepts.
 
 Four MedicationRequest records use RxNorm codes `866924` (Metoprolol tartrate
 25 MG oral tablet) and `312961` (Simvastatin 20 MG oral tablet). Two Metoprolol
@@ -65,6 +68,10 @@ has no `status`. A Medication record for Ticagrelor 90 MG oral tablet
 (`1116635`) exercises the separate count of other resource types. Its leaf
 name is "Ticagrelor 90 MG oral tablet (medication record)". Prescription
 leaves use the plain medication name; administration names end in " (given)".
+Under `clinical-records/medications`, the groups follow ATC. Metoprolol is in
+`cardiovascular-system/beta-blocking-agents`, Simvastatin in
+`cardiovascular-system/lipid-modifying-agents`, and Ticagrelor in
+`blood-and-blood-forming-organs/antithrombotic-agents`.
 Every clinical code has a leaf in tree 1.0. These are recorded statuses,
 not claims about present health or medication use. Clinical codings contain
 system URIs and codes, without display names or narrative.

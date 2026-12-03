@@ -215,16 +215,22 @@ paths in tree version 1.0. A `+` marks a grantable directory.
 ```text
 v1/health/ +
   measurements/ +
-    heart/ +
-      heart-rate/ +
-      blood-pressure/ +
-        systolic-blood-pressure/ +
-        diastolic-blood-pressure/ +
-    body/ +
+    heart-rate/ +
+    general-blood-pressure/ +
+      systolic-blood-pressure/ +
+      diastolic-blood-pressure/ +
+    general-body-weight/ +
       body-weight/ +
   clinical-records/ +
     conditions/ +
+      disorder-of-cardiovascular-system/ +
+      disorder-of-respiratory-system/ +
     medications/ +
+      blood-and-blood-forming-organs/ +
+        antithrombotic-agents/ +
+      cardiovascular-system/ +
+        beta-blocking-agents/ +
+        lipid-modifying-agents/ +
   signals/ +
 ```
 
@@ -233,6 +239,10 @@ diastolic blood pressure, and body weight. It also requires the
 `v1/health/clinical-records/conditions` group. The
 `v1/health/clinical-records/medications` and `v1/health/signals` groups are
 optional.
+
+Measurement groups follow LOINC, condition groups follow SNOMED CT concepts,
+and medication groups follow ATC. The sketch shows the groups used by the
+fixtures; group grants include all their descendants.
 
 Node ids are readable, kebab-case English names. Siblings have distinct ids
 and names. Ids stay fixed within a breaking version, even if a display name
@@ -249,8 +259,8 @@ newline. `codes` is UTF-8 TSV without a header, with one
 `context<TAB>system<TAB>code` line per key and a newline after every line.
 For example, heart rate has context `Observation.code`, system
 `http://loinc.org` and code `8867-4`. A leaf can hold several keys that mean
-the same thing. Systolic blood pressure holds LOINC `8480-6`, SNOMED CT
-`271649006` and local device code `bp-s`, in that order.
+the same thing. ECG recording holds LOINC `11524-6` and IEEE 11073 MDC
+`131328`.
 
 A readings leaf also lists `entries`, a records leaf lists `records`, and
 a signals leaf lists recording directories. Apps walking a group identify

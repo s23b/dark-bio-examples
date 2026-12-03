@@ -24,12 +24,14 @@ make run APP=13-health-summary FIXTURES=fixtures/unanswered
 Health Summary 1.0.0 declares health tree version 1.0. Its four required
 measurement grants are:
 
-- `v1/health/measurements/heart/heart-rate`
-- `v1/health/measurements/body/body-weight`
-- `v1/health/measurements/heart/blood-pressure/systolic-blood-pressure`
-- `v1/health/measurements/heart/blood-pressure/diastolic-blood-pressure`
+- `v1/health/measurements/heart-rate`
+- `v1/health/measurements/general-body-weight/body-weight`
+- `v1/health/measurements/general-blood-pressure/systolic-blood-pressure`
+- `v1/health/measurements/general-blood-pressure/diastolic-blood-pressure`
 
-The conditions group is required. Medications and signals are optional.
+The `clinical-records/conditions` group is required.
+`clinical-records/medications` and `signals` are optional.
+Condition groups follow SNOMED CT concepts, and medication groups follow ATC.
 A group grant includes all its descendants; a directory listing `codes` is
 a leaf. Node ids are readable names kept stable within a breaking version,
 even if display names change. Apps copy paths from the tree rather than
