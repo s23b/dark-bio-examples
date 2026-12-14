@@ -210,12 +210,13 @@ Anything still left at several places lists nothing. Read each place through
 ## Health records
 
 [13-health-summary](../apps/13-health-summary) reads the following health
-paths in tree version 1.0. A `+` marks a grantable directory.
+paths in tree version 2.0. A `+` marks a grantable directory.
 
 ```text
 v1/health/ +
   measurements/ +
-    heart-rate/ +
+    general-heart-rate/ +
+      heart-rate/ +
     general-blood-pressure/ +
       systolic-blood-pressure/ +
       diastolic-blood-pressure/ +
@@ -225,16 +226,21 @@ v1/health/ +
     conditions/ +
       disorder-of-cardiovascular-system/ +
       disorder-of-respiratory-system/ +
+      unrecognized/ +
     medications/ +
       blood-and-blood-forming-organs/ +
         antithrombotic-agents/ +
       cardiovascular-system/ +
         beta-blocking-agents/ +
         lipid-modifying-agents/ +
+      unrecognized/ +
   signals/ +
+    other/ +
+      ecg-recording/ +
+      ecg-lead-i/ +
 ```
 
-The app requires the four measurement leaves for heart rate, systolic and
+The app requires the four measurement entries for heart rate, systolic and
 diastolic blood pressure, and body weight. It also requires the
 `v1/health/clinical-records/conditions` group. The
 `v1/health/clinical-records/medications` and `v1/health/signals` groups are
@@ -244,39 +250,49 @@ Measurement groups follow LOINC, condition groups follow SNOMED CT concepts,
 and medication groups follow ATC. The sketch shows the groups used by the
 fixtures; group grants include all their descendants.
 
-Node ids are readable, kebab-case English names. Siblings have distinct ids
-and names. Ids stay fixed within a breaking version, even if a display name
-changes. Copy paths from the tree the Ark supplies; never build them from
-names or codes.
+`v1/health` holds groups. Each group lists its child groups and only the
+entries that hold the owner's records. Groups have no files of their own.
+Every other valid entry can still be opened directly by path and read as
+empty. An app asking for one measurement grants its entry directly; it does
+not need to find the entry in a listing first.
 
-Every tree node is a directory, whether or not the owner has data in it.
-A group lists only its children's ids and has no files of its own. A grant
-can name any group or leaf and includes everything below it. Grant the
-narrowest nodes that answer the app's question.
+Entry ids are readable, kebab-case names. When two items with the same name
+meet in a group, both ids end with their code. Copy canonical paths from the
+Ark's path reference rather than deriving them from names or codes. The
+reference describes groups and shared entry patterns; a group listing shows
+which entries hold records. A grant can name a group or entry and includes
+everything below it. Grant the narrowest paths that answer the question.
 
-A leaf lists `name` and `codes`. `name` is its display name, with no trailing
-newline. `codes` is UTF-8 TSV without a header, with one
-`context<TAB>system<TAB>code` line per key and a newline after every line.
-For example, heart rate has context `Observation.code`, system
-`http://loinc.org` and code `8867-4`. A leaf can hold several keys that mean
-the same thing. ECG recording holds LOINC `11524-6` and IEEE 11073 MDC
-`131328`.
+An entry lists `name` and `codes`. `name` is its display name, with no
+trailing newline. `codes` is UTF-8 TSV without a header, with one
+`system<TAB>code` row per code and a newline after every row. Heart rate has
+system `http://loinc.org` and code `8867-4`. An entry can hold several codes
+that mean the same thing. ECG recording holds LOINC `11524-6`, SNOMED CT
+`29303009` and IEEE 11073 MDC `131328`.
 
-A readings leaf also lists `entries`, a records leaf lists `records`, and
-a signals leaf lists recording directories. Apps walking a group identify
-leaves by the presence of `codes` in the directory listing and sort child
-names before descending.
+A readings entry also lists `entries`, a records entry lists `records`,
+and a signals entry lists recording directories. Apps walking a group
+identify entries by the presence of the `codes` file, even when it is empty,
+and sort child names before descending.
 
-A leaf without the owner's data still lists its files. Its `entries` holds
-only the header, its `records` is empty, or it lists no recordings. These
-all mean no data. Treat an absent file as no data too; other read errors
-are failures. An absent optional group does not distinguish a declined grant
-from missing data. The local runner requires a fixture directory for every
-required grant.
+Each records area has a sensitive entry named `unrecognized`. It holds
+records whose codes are all unknown, including records without codes. Its
+`name` is `Unrecognized`; its `codes` lists distinct recorded system and code
+pairs, or is empty when there are none. A record with any known code appears
+under that code's entry instead. Group grants covering Unrecognized include
+these sensitive records, so an app must include them when summarizing the
+group. Measurements and signals have no Unrecognized entry.
 
-One record can appear under several leaves, one for each of its codes that
-has a leaf. Its `id` stays the same in each copy. Count each identity once
-when walking a group, including when collecting recordings.
+An entry without the owner's data is omitted from its group's listing but
+still lists its files when opened directly. Its `entries` holds only the
+header, its `records` is empty, or it lists no recordings. These all mean no
+data. Treat an absent file as no data too; other read errors are failures.
+An absent optional group does not distinguish a declined grant from missing
+data. The local runner requires a fixture directory for every required grant.
+
+One record can appear under several entries, one for each of its known codes.
+Its `id` stays the same in each copy. Count each identity once when walking a
+group, including when collecting recordings.
 
 ### Health tree version
 
@@ -285,7 +301,7 @@ Any path equal to `v1/health` or below it, in `paths` or `optional`, requires
 
 ```toml
 [reads]
-health = "1.0"
+health = "2.0"
 paths = ["v1/health/clinical-records/conditions"]
 ```
 
@@ -294,12 +310,12 @@ zeros. The Ark serves an app when the breaking number equals its tree's and
 the additive number is no greater than its tree's. A missing, malformed or
 incompatible version makes the app unsupported before the owner is asked.
 So does specifying `health` without any health path. Optional paths count
-even when the owner declines them. The local runner knows tree version 1.0
+even when the owner declines them. The local runner knows tree version 2.0
 and applies the same rule.
 
 ### Measurements
 
-A readings leaf's `entries` is UTF-8 TSV with this header:
+A readings entry's `entries` is UTF-8 TSV with this header:
 
 ```text
 time	time_field	value	unit	source
@@ -335,7 +351,7 @@ field, including none. It makes no first, last or latest selection.
 
 ### Clinical records
 
-A records leaf's `records` is UTF-8 NDJSON, one JSON object per row with a
+A records entry's `records` is UTF-8 NDJSON, one JSON object per row with a
 newline after each row. The file is empty without matching records.
 Each object has a `resourceType` and an `id` of 16 lowercase hexadecimal digits.
 It contains selected structured FHIR fields, not a complete resource.
@@ -356,14 +372,16 @@ identity, without the original reference or display text.
   `Medication` and `MedicationAdministration`. The app counts these by
   `resourceType` in one line and excludes them from prescription counts.
 
-Medication leaf names identify the record type. Prescriptions use the plain
+Medication entry names identify the record type. Prescriptions use the plain
 name, administrations end in " (given)", and Medication resources end in
 " (medication record)".
 
-The app walks all leaves of each granted group and keeps each `id` once.
+The app walks all listed entries of each granted group, including
+`unrecognized`, and keeps each `id` once.
 It groups conditions and prescriptions by exact system and code. It
 counts each code once per record, with a count for each distinct recorded
-status and for missing statuses. Missing codes are counted separately.
+status and for missing statuses. Unfamiliar codes retain their recorded
+system and code. Missing codes are counted separately.
 Statuses are as each source recorded them and may be out of date. These
 counts do not establish whether a condition is active or a medication is
 current or being taken.
@@ -374,12 +392,13 @@ does not use row order to select records and prints supplied times unchanged.
 
 ### ECG recordings
 
-The app walks the `v1/health/signals` group. Its `ecg-recording` leaf holds
-both LOINC `11524-6` and MDC `131328`; `ecg-lead-i` holds MDC `131329`.
-Each signals leaf lists one directory per recording, named with 16 lowercase
+The app walks the `v1/health/signals` group. Its `other/ecg-recording` entry
+holds LOINC `11524-6`, SNOMED CT `29303009` and MDC `131328`;
+`other/ecg-lead-i` holds MDC `131329`.
+Each signals entry lists one directory per recording, named with 16 lowercase
 hexadecimal digits, beside `name` and `codes`. A recording directory holds
 `info` and `samples`.
-The same recording can appear under several leaves with the same identity;
+The same recording can appear under several entries with the same identity;
 the app reports it once. `info` holds one UTF-8 JSON object with no trailing
 newline. Its fields are `system`, `code`, `start`, `period`, `channels`, `unit` and
 `sample_count`. `start` is a UTC timestamp or `null`; `period` is the

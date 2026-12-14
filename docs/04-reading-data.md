@@ -12,6 +12,11 @@ outcome, and the app reports it. Every other error means the data couldn't be
 read, so the app should print why to standard error and exit with a failure,
 instead of guessing an answer.
 
+Health entries can also answer with empty data, even when their group does
+not list them. A readings entry has a header-only `entries` file, a records
+entry has empty `records`, and a signals entry lists no recordings.
+[Health records](03-data-paths.md#health-records) covers these formats.
+
 ```rust
 match fs::read_to_string(base.join("genotype")) {
     Ok(genotype) => Some(genotype),

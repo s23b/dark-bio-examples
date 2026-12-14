@@ -219,25 +219,25 @@ TOML
   test_manifest_facts health_table 'paths v1/health/measurements' <<'TOML'
 manifest = 1
 [reads]
-health = '1.0'
+health = '2.0'
 paths = ['v1/health/measurements']
 TOML
   test_manifest_facts health_dotted 'optional v1/health/signals' <<'TOML'
 manifest = 1
 reads.optional = ['v1/health/signals']
-reads.health = '1.0'
+reads.health = '2.0'
 TOML
   test_manifest_facts health_inline 'paths v1/health' <<'TOML'
 manifest = 1
-reads = { paths = ['v1/health'], health = '1.0' }
+reads = { paths = ['v1/health'], health = '2.0' }
 TOML
 
   # Every health grant needs a supported version, even with optional mounts off
   for grant in paths optional; do
-    for version in '' "health = '2.0'" "health = '0.0'" "health = '1.1'" \
-      "health = '1'" "health = '1.0.0'" "health = '01.0'" "health = '1.00'" \
-      "health = '+1.0'" "health = '1.-1'" "health = ' 1.0'" "health = '1.0 '" \
-      "health = ''" 'health = 1.0' 'health = false' 'health = []' 'health = {}'; do
+    for version in '' "health = '1.0'" "health = '3.0'" "health = '0.0'" "health = '2.1'" \
+      "health = '2'" "health = '2.0.0'" "health = '02.0'" "health = '2.00'" \
+      "health = '+2.0'" "health = '2.-1'" "health = ' 2.0'" "health = '2.0 '" \
+      "health = ''" 'health = 2.0' 'health = false' 'health = []' 'health = {}'; do
       test_health_rejected <<TOML
 manifest = 1
 [reads]
@@ -250,7 +250,7 @@ TOML
     test_health_rejected <<TOML
 manifest = 1
 [reads]
-health = '1.0'
+health = '2.0'
 $grants
 TOML
   done
