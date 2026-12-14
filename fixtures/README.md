@@ -32,16 +32,18 @@ there.
 
 `v1/health/` holds handwritten, invented records for
 [13-health-summary](../apps/13-health-summary) at their paths in health tree
-version 1.0. Groups are plain directories. Each leaf has the tree's exact
-`name` and all its `codes` keys in tree order. Node ids are readable names,
-kept stable within a breaking version even if display names change. Apps
-copy paths from the tree rather than build them from names or codes.
+version 2.0. Groups are plain directories. Each entry has its `name` and a
+`codes` file with system and code columns. The medication fixtures keep the
+RxNorm codes and omit the larger sets of equivalent NDC codes. These are
+small examples of the file format, not a complete code reference.
+Entry ids come from names; when two items with the same name meet in a group,
+both ids end with their code. Apps use canonical paths supplied by the Ark.
 
-The four measurement leaves are `measurements/heart-rate`,
+The four measurement entries are `measurements/general-heart-rate/heart-rate`,
 `measurements/general-body-weight/body-weight`,
 `measurements/general-blood-pressure/systolic-blood-pressure` and
 `measurements/general-blood-pressure/diastolic-blood-pressure`. Systolic blood
-pressure carries LOINC `8480-6`. The leaves contain 10 entries from two opaque
+pressure carries LOINC `8480-6`. The entries contain 10 readings from two opaque
 sources.
 Recorded times include a full timestamp with a zone and fractional seconds,
 a date, a timestamp without a zone and a period with month precision.
@@ -54,36 +56,45 @@ Five Condition records use SNOMED CT codes `195967001` (Asthma), `59621000`
 (Essential hypertension) and `233678006` (Childhood asthma). Three Asthma
 records carry `active`, `resolved` and no `clinicalStatus`; the hypertension
 record carries `active`. Another active record carries both Asthma and
-Childhood asthma codes. It appears in both leaves with identity
+Childhood asthma codes. It appears in both entries with identity
 `5555555555555555`, so each code counts it once. Acute bronchitis
-(`10509002`) has a leaf with `name`, `codes` and an empty `records` file.
+(`10509002`) has no records, so its entry is omitted from the fixture group.
 Under `clinical-records/conditions`, hypertension is in
-`disorder-of-cardiovascular-system`; the other leaves are in
+`disorder-of-cardiovascular-system`; the other entries are in
 `disorder-of-respiratory-system`. These groups follow SNOMED CT concepts.
+Two further Condition records appear in `conditions/unrecognized`. One has
+the invented code `urn:example:conditions` / `unknown-condition` and recorded
+status `active`; the other has neither a code nor a status. The empty `other`
+child group is listed in `directories`.
 
 Four MedicationRequest records use RxNorm codes `866924` (Metoprolol tartrate
 25 MG oral tablet) and `312961` (Simvastatin 20 MG oral tablet). Two Metoprolol
 records carry `active`, one carries `completed`, and the Simvastatin record
 has no `status`. A Medication record for Ticagrelor 90 MG oral tablet
-(`1116635`) exercises the separate count of other resource types. Its leaf
+(`1116635`) exercises the separate count of other resource types. Its entry
 name is "Ticagrelor 90 MG oral tablet (medication record)". Prescription
-leaves use the plain medication name; administration names end in " (given)".
+entries use the plain medication name; administration names end in " (given)".
 Under `clinical-records/medications`, the groups follow ATC. Metoprolol is in
 `cardiovascular-system/beta-blocking-agents`, Simvastatin in
 `cardiovascular-system/lipid-modifying-agents`, and Ticagrelor in
 `blood-and-blood-forming-organs/antithrombotic-agents`.
-Every clinical code has a leaf in tree 1.0. These are recorded statuses,
+Two further MedicationRequest records appear in `medications/unrecognized`.
+One has the invented code `urn:example:medications` / `unknown-medication`
+and recorded status `active`. The other has an opaque medication reference,
+no coding, and recorded status `completed`. These are recorded statuses,
 not claims about present health or medication use. Clinical codings contain
-system URIs and codes, without display names or narrative.
+system URIs and codes, without display names or narrative. Both Unrecognized
+entries are sensitive and are included by the app's group grants.
 
 Two short ECGs have 3 channels over 4 sample rows at 10ms intervals, and
 1 channel over 3 sample rows at 2ms intervals. One sample uses the `E` error
 marker. Their reported lengths are 0.04s and 0.006s. These samples are
 invented numbers, not physiological waveforms.
-Both recordings appear under `signals/ecg-recording`, whose keys are
-LOINC `11524-6` and MDC `131328`, in that order. The 3-channel recording
-also appears under `signals/ecg-lead-i`, with identity `7777777777777777`
-in each leaf. The 1-channel recording has identity `8888888888888888`.
+Both recordings appear under `signals/other/ecg-recording`, whose codes are
+LOINC `11524-6`, SNOMED CT `29303009` and MDC `131328`, in that order.
+The 3-channel recording also appears under `signals/other/ecg-lead-i`, with
+identity `7777777777777777` in each entry. The 1-channel recording has
+identity `8888888888888888`.
 The report counts each identity once.
 
 The default root supplies all required and optional health grants.
@@ -91,18 +102,21 @@ The default root supplies all required and optional health grants.
 `unanswered` roots contain no health paths, so the runner stops at a missing
 required grant before this app's processing pass.
 
-On an Ark, every tree node exists even without the owner's data. A readings
-leaf without data has a header-only `entries`, a records leaf has empty
-`records`, and a signals leaf lists no recordings. The app reports no data
-for these and for absent files. The local runner rejects a missing required
-directory before starting the app, so keep the directory and its metadata
-when modeling a leaf without data.
+On an Ark, groups list their child groups and only populated entries.
+Other valid entries can still be opened directly by path. A readings entry
+without data has a header-only `entries`, a records entry has empty
+`records`, and a signals entry lists no recordings. The app reports no data
+for these and for absent files. Plain fixture directories cannot hide entries
+from listings while allowing direct reads. The local runner also rejects a
+missing required directory, so keep its metadata when modeling an empty
+direct grant. Omit unpopulated entries when modeling a group listing.
 
 Health value files hold exactly their value with no trailing newline,
 including `name` and a signal's `info`. The `codes` file has one
-`context<TAB>system<TAB>code` line per key, with a newline after each.
-Readings leaves add `entries`, records leaves add `records`, and signals
-leaves add recording directories containing `info` and `samples`.
+`system<TAB>code` row per code, with a newline after each. Unrecognized lists
+the distinct recorded codes, or has an empty `codes` file without any codes.
+Readings entries add `entries`, records entries add `records`, and signals
+entries add recording directories containing `info` and `samples`.
 
 Measurement TSV keeps one newline after the header and each row. Clinical
 NDJSON and signal sample TSV keep one newline after each row. Measurement

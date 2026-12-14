@@ -1,0 +1,2 @@
+{"id":"6666666666666666","medicationCodeableConcept":{"coding":[{"code":"unknown-medication","system":"urn:example:medications"}]},"resourceType":"MedicationRequest","status":"active"}
+{"id":"6666666666666667","medicationReference":{"opaque":"9999999999999999"},"resourceType":"MedicationRequest","status":"completed"}

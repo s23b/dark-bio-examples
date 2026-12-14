@@ -3,7 +3,7 @@
 # The default facts omit unsupported names. The task planner uses the same
 # parser's ordered nodes, with strings held as octal escapes, including NUL.
 # This reads the manifest's tables, not every TOML type or every Ark rule.
-# Health grants require a compatible version of the local health tree, 1.0.
+# Health grants require a compatible version of the local health tree, 2.0.
 #
 # Usage: LC_ALL=C awk -f tools/manifest.awk manifest.toml
 
@@ -289,7 +289,7 @@ function read_value(path,    grant, key, values, result) {
 # Byte values let octal escapes preserve control characters in bindings.
 BEGIN {
   for (byte = 1; byte < 256; byte++) ord[sprintf("%c", byte)] = byte
-  health_tree_version = "1.0"
+  health_tree_version = "2.0"
 }
 
 # Normalize CRLF before strings and comments consume their own lines

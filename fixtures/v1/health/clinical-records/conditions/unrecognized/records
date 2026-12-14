@@ -1,0 +1,2 @@
+{"clinicalStatus":{"coding":[{"code":"active","system":"http://terminology.hl7.org/CodeSystem/condition-clinical"}]},"code":{"coding":[{"code":"unknown-condition","system":"urn:example:conditions"}]},"id":"5555555555555556","resourceType":"Condition"}
+{"id":"5555555555555557","resourceType":"Condition"}

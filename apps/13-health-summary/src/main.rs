@@ -10,9 +10,13 @@ use std::path::{Path, PathBuf};
 const MAX_REPORT_BYTES: usize = 1024 * 1024;
 /// Maximum entries shown per list, with the remainder counted.
 const MAX_ROWS: usize = 20;
-/// Required leaf paths in report order, with LOINC codes and fallback names.
+/// Required entry paths in report order, with LOINC codes and fallback names.
 const READINGS: [(&str, &str, &str); 4] = [
-    ("measurements/heart-rate", "8867-4", "Heart rate"),
+    (
+        "measurements/general-heart-rate/heart-rate",
+        "8867-4",
+        "Heart rate",
+    ),
     (
         "measurements/general-body-weight/body-weight",
         "29463-7",
@@ -42,9 +46,9 @@ name = "Health Summary"
 version = "1.0.0"
 
 [reads]
-health = "1.0"
+health = "2.0"
 paths = [
-    "v1/health/measurements/heart-rate",
+    "v1/health/measurements/general-heart-rate/heart-rate",
     "v1/health/measurements/general-body-weight/body-weight",
     "v1/health/measurements/general-blood-pressure/systolic-blood-pressure",
     "v1/health/measurements/general-blood-pressure/diastolic-blood-pressure",
@@ -72,7 +76,7 @@ Statuses are as each source recorded them and may be out of date. Times are show
 '''
 
 [listing.purposes]
-"v1/health/measurements/heart-rate" = "Count heart rate entries and time fields, and show ranges by exact unit"
+"v1/health/measurements/general-heart-rate/heart-rate" = "Count heart rate entries and time fields, and show ranges by exact unit"
 "v1/health/measurements/general-body-weight/body-weight" = "Count body weight entries and time fields, and show ranges by exact unit"
 "v1/health/measurements/general-blood-pressure/systolic-blood-pressure" = "Count systolic pressure entries and time fields, and show ranges by exact unit"
 "v1/health/measurements/general-blood-pressure/diastolic-blood-pressure" = "Count diastolic pressure entries and time fields, and show ranges by exact unit"
@@ -128,7 +132,7 @@ fn report(root: &Path) -> io::Result<String> {
     append(&mut output, &evidence)?;
     append(
         &mut output,
-        "## Method\n\nEach measurement count includes every entry for that code. Numeric minima and maxima are grouped by the exact unit. Time fields are counted, including entries without one. Times are shown as supplied by the Ark; the app does not compare, round or convert them.\n\nConditions and prescriptions count once per distinct system and code in each record. Records appearing under several leaves are counted once by identity. Each distinct recorded status counts once for that code in that record. Missing codes and statuses are counted separately. Statuses are as each source recorded them. Other medication resource types are counted separately from prescriptions.\n\nEach ECG recording counts once by identity. ECG length is the number of sample rows multiplied by the period in milliseconds, divided by 1000 to give seconds.\n\n## Limitations\n\nRecorded statuses may be out of date. These counts do not establish whether a condition is active or a medication is current or being taken. Times are kept as supplied and are not compared, so the report establishes no chronology. Measurements combine sources without unit conversion or checks against reference ranges.\n\nPrescription codes come only from the recorded medication coding; medication references are not resolved. ECG length includes rows with missing or out-of-range samples. Waveforms are not interpreted. Missing data is not evidence that a measurement, condition, prescription or recording never existed. An unavailable optional view can mean access was declined or the data is absent.\n",
+        "## Method\n\nEach measurement count includes every reading for that code. Numeric minima and maxima are grouped by the exact unit. Time fields are counted, including readings without one. Times are shown as supplied by the Ark; the app does not compare, round or convert them.\n\nConditions and prescriptions include records in Unrecognized and count once per distinct system and code in each record. Records appearing under several entries are counted once by identity. Each distinct recorded status counts once for that code in that record. Unfamiliar codes are retained; missing codes and statuses are counted separately. Statuses are as each source recorded them. Other medication resource types are counted separately from prescriptions.\n\nEach ECG recording counts once by identity. ECG length is the number of sample rows multiplied by the period in milliseconds, divided by 1000 to give seconds.\n\n## Limitations\n\nRecorded statuses may be out of date. These counts do not establish whether a condition is active or a medication is current or being taken. Times are kept as supplied and are not compared, so the report establishes no chronology. Measurements combine sources without unit conversion or checks against reference ranges.\n\nPrescription codes come only from the recorded medication coding; medication references are not resolved. ECG length includes rows with missing or out-of-range samples. Waveforms are not interpreted. Missing data is not evidence that a measurement, condition, prescription or recording never existed. An unavailable optional view can mean access was declined or the data is absent.\n",
     )?;
     Ok(output)
 }
@@ -238,38 +242,42 @@ fn lines(path: &Path, visit: impl FnMut(&str) -> io::Result<()>) -> io::Result<(
     scan(&mut BufReader::new(file), visit).map_err(|error| at(path, error))
 }
 
-/// Identifies leaves by their `codes` entry and sorts child directories.
+/// Identifies entries by their `codes` file and sorts child directories.
+///
+/// An empty `codes` file still identifies an entry, including Unrecognized.
 fn children(entries: ReadDir) -> io::Result<(bool, Vec<PathBuf>)> {
     let mut paths = Vec::new();
-    let mut leaf = false;
+    let mut is_entry = false;
     for entry in entries {
         let entry = entry?;
         let kind = entry.file_type()?;
         if kind.is_symlink() {
             return Err(invalid("view directory contains a symlink"));
         }
-        leaf |= entry.file_name() == "codes";
+        is_entry |= entry.file_name() == "codes" && kind.is_file();
         if kind.is_dir() {
             paths.push(entry.path());
         }
     }
     paths.sort();
-    Ok((leaf, paths))
+    Ok((is_entry, paths))
 }
 
-/// Visits leaves in sorted path order without descending into their contents.
-fn leaves(
+/// Visits listed entries in sorted path order, including Unrecognized.
+///
+/// Groups may contain only child groups or be empty when no records are present.
+fn visit_entries(
     path: &Path,
     entries: ReadDir,
     visit: &mut impl FnMut(&Path) -> io::Result<()>,
 ) -> io::Result<()> {
-    let (leaf, paths) = children(entries).map_err(|error| at(path, error))?;
-    if leaf {
+    let (is_entry, paths) = children(entries).map_err(|error| at(path, error))?;
+    if is_entry {
         return visit(path);
     }
     for child in paths {
         match fs::read_dir(&child) {
-            Ok(entries) => leaves(&child, entries, visit)?,
+            Ok(entries) => visit_entries(&child, entries, visit)?,
             Err(error) if error.kind() == io::ErrorKind::NotFound => (),
             Err(error) => return Err(at(&child, error)),
         }
@@ -368,13 +376,13 @@ fn extrema(summary: &Summary, maximum: bool) -> String {
     values.join("; ")
 }
 
-/// Reports required readings and returns entry and populated-leaf counts.
+/// Reads required entries directly, returning reading and populated-entry counts.
 fn readings(path: &Path, output: &mut String) -> io::Result<(u64, usize)> {
     let mut total = 0;
     let mut populated = 0;
-    for (leaf, loinc, fallback) in READINGS {
-        let leaf = path.join(leaf);
-        let entries = leaf.join("entries");
+    for (entry, loinc, fallback) in READINGS {
+        let entry = path.join(entry);
+        let entries = entry.join("entries");
         let summary = match File::open(&entries) {
             Ok(file) => {
                 summarize(&mut BufReader::new(file)).map_err(|error| at(&entries, error))?
@@ -386,7 +394,7 @@ fn readings(path: &Path, output: &mut String) -> io::Result<(u64, usize)> {
         // Use the supplied name when present, without requiring a nonempty value
         total += summary.count;
         populated += usize::from(summary.count > 0);
-        let name = match text(&leaf.join("name")) {
+        let name = match text(&entry.join("name")) {
             Ok(name) => name,
             Err(error) if error.kind() == io::ErrorKind::NotFound => fallback.into(),
             Err(error) => return Err(error),
@@ -447,7 +455,7 @@ struct Records {
     statuses: BTreeMap<Option<Coding>, u64>,
 }
 
-/// Counts from all leaves of one clinical group, deduplicated by identity.
+/// Counts from listed entries of one clinical group, deduplicated by identity.
 #[derive(Default)]
 struct ClinicalSummary {
     /// Identities already counted in this group.
@@ -583,8 +591,8 @@ fn clinical(
         Err(error) => return Err(at(path, error)),
     };
     let mut summary = ClinicalSummary::default();
-    leaves(path, entries, &mut |leaf| {
-        let path = leaf.join("records");
+    visit_entries(path, entries, &mut |entry| {
+        let path = entry.join("records");
         match File::open(&path) {
             Ok(file) => count_records(
                 &mut BufReader::new(file),
@@ -699,9 +707,9 @@ fn signals(path: &Path, output: &mut String) -> io::Result<()> {
         Err(error) => return Err(at(path, error)),
     };
     let mut recordings = BTreeMap::new();
-    leaves(path, entries, &mut |leaf| {
-        let entries = fs::read_dir(leaf).map_err(|error| at(leaf, error))?;
-        for recording in children(entries).map_err(|error| at(leaf, error))?.1 {
+    visit_entries(path, entries, &mut |entry| {
+        let entries = fs::read_dir(entry).map_err(|error| at(entry, error))?;
+        for recording in children(entries).map_err(|error| at(entry, error))?.1 {
             recordings
                 .entry(recording.file_name().unwrap().to_owned())
                 .or_insert(recording);
@@ -795,7 +803,7 @@ fn signals(path: &Path, output: &mut String) -> io::Result<()> {
 mod tests {
     use super::*;
 
-    /// Walks nested fixture groups and counts repeated identities once.
+    /// Includes Unrecognized records and counts repeated identities once.
     #[test]
     fn test_tree_report_deduplicates_records_and_recordings() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures");
@@ -819,6 +827,22 @@ mod tests {
             vec!["", "SNOMED CT 59621000", "1", "active: 1", ""],
             vec!["", "RxNorm 866924", "3", "active: 2; completed: 1", ""],
             vec!["", "RxNorm 312961", "1", "Not recorded: 1", ""],
+            vec!["", "Not recorded", "1", "Not recorded: 1", ""],
+            vec!["", "Not recorded", "1", "completed: 1", ""],
+            vec![
+                "",
+                "urn:example:conditions unknown-condition",
+                "1",
+                "active: 1",
+                "",
+            ],
+            vec![
+                "",
+                "urn:example:medications unknown-medication",
+                "1",
+                "active: 1",
+                "",
+            ],
         ] {
             assert!(rows.contains(&expected), "{expected:?}");
         }

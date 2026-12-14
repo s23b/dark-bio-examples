@@ -203,7 +203,10 @@ never start, just as on an Ark without those files.
 - **The owner's review.** Every app's standard output and standard error are
   printed locally, including dependencies. There is no approval or release.
 - **The generated tree.** Plain directories list everything, and no read fails
-  with an I/O error or "file too large".
+  with an I/O error or "file too large". A health group on the Ark lists only
+  populated entries alongside its child groups; other valid entries still
+  open directly as empty. A local fixture must create every path it reads,
+  and that path also appears in directory listings.
 - **Startup cost.** A laptop starts a module far faster than an Ark does, so a
   heavy module feels cheaper here than it is there.
 
@@ -212,8 +215,8 @@ firmware at your computer's speed.
 
 ## On an Ark
 
-Install the [`ark`](https://github.com/dark-bio/cli) command line tool as its
-README describes. It talks to an Ark plugged in over USB, or to one that
+Install the `ark` command line tool using its distribution instructions.
+It talks to an Ark plugged in over USB, or to one that
 [Ark Emulator](https://github.com/dark-bio/emulator) boots on your computer from
 the real firmware. The emulator keeps its data in a plain file, and
 `ark-emulator start` boots one.
