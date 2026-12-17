@@ -10,26 +10,19 @@ use std::path::{Path, PathBuf};
 const MAX_REPORT_BYTES: usize = 1024 * 1024;
 /// Maximum entries shown per list, with the remainder counted.
 const MAX_ROWS: usize = 20;
-/// Required entry paths in report order, with LOINC codes and fallback names.
-const READINGS: [(&str, &str, &str); 4] = [
-    (
-        "measurements/general-heart-rate/heart-rate",
-        "8867-4",
-        "Heart rate",
-    ),
+/// Required entry paths in report order, with fallback names.
+const READINGS: [(&str, &str); 4] = [
+    ("measurements/general-heart-rate/heart-rate", "Heart rate"),
     (
         "measurements/general-body-weight/body-weight",
-        "29463-7",
         "Body weight",
     ),
     (
         "measurements/general-blood-pressure/systolic-blood-pressure",
-        "8480-6",
         "Systolic blood pressure",
     ),
     (
         "measurements/general-blood-pressure/diastolic-blood-pressure",
-        "8462-4",
         "Diastolic blood pressure",
     ),
 ];
@@ -132,7 +125,7 @@ fn report(root: &Path) -> io::Result<String> {
     append(&mut output, &evidence)?;
     append(
         &mut output,
-        "## Method\n\nEach measurement count includes every reading for that code. Numeric minima and maxima are grouped by the exact unit. Time fields are counted, including readings without one. Times are shown as supplied by the Ark; the app does not compare, round or convert them.\n\nConditions and prescriptions include records in Unrecognized and count once per distinct system and code in each record. Records appearing under several entries are counted once by identity. Each distinct recorded status counts once for that code in that record. Unfamiliar codes are retained; missing codes and statuses are counted separately. Statuses are as each source recorded them. Other medication resource types are counted separately from prescriptions.\n\nEach ECG recording counts once by identity. ECG length is the number of sample rows multiplied by the period in milliseconds, divided by 1000 to give seconds.\n\n## Limitations\n\nRecorded statuses may be out of date. These counts do not establish whether a condition is active or a medication is current or being taken. Times are kept as supplied and are not compared, so the report establishes no chronology. Measurements combine sources without unit conversion or checks against reference ranges.\n\nPrescription codes come only from the recorded medication coding; medication references are not resolved. ECG length includes rows with missing or out-of-range samples. Waveforms are not interpreted. Missing data is not evidence that a measurement, condition, prescription or recording never existed. An unavailable optional view can mean access was declined or the data is absent.\n",
+        "## Method\n\nEach measurement count includes every reading in that entry. The listed codes describe what the entry covers; readings do not identify their individual codes. Numeric minima and maxima are grouped by the exact unit. Time fields are counted, including readings without one. Times are shown as supplied by the Ark; the app does not compare, round or convert them.\n\nConditions and prescriptions include records in Unrecognized and count once per distinct system and code in each record. Records appearing under several entries are counted once by identity. Each distinct recorded status counts once for that code in that record. Unfamiliar codes are retained; missing codes and statuses are counted separately. Statuses are as each source recorded them. Other medication resource types are counted separately from prescriptions.\n\nEach ECG recording counts once by identity. ECG length is the number of sample rows multiplied by the period in milliseconds, divided by 1000 to give seconds.\n\n## Limitations\n\nRecorded statuses may be out of date. These counts do not establish whether a condition is active or a medication is current or being taken. Times are kept as supplied and are not compared, so the report establishes no chronology. Measurements combine sources without unit conversion or checks against reference ranges.\n\nPrescription codes come only from the recorded medication coding; medication references are not resolved. ECG length includes rows with missing or out-of-range samples. Waveforms are not interpreted. Missing data is not evidence that a measurement, condition, prescription or recording never existed. An unavailable optional view can mean access was declined or the data is absent.\n",
     )?;
     Ok(output)
 }
@@ -380,7 +373,7 @@ fn extrema(summary: &Summary, maximum: bool) -> String {
 fn readings(path: &Path, output: &mut String) -> io::Result<(u64, usize)> {
     let mut total = 0;
     let mut populated = 0;
-    for (entry, loinc, fallback) in READINGS {
+    for (entry, fallback) in READINGS {
         let entry = path.join(entry);
         let entries = entry.join("entries");
         let summary = match File::open(&entries) {
@@ -402,11 +395,12 @@ fn readings(path: &Path, output: &mut String) -> io::Result<(u64, usize)> {
         append(
             output,
             &format!(
-                "### {}\n\nLOINC {loinc} has {} recorded entries.\n\n",
+                "### {}\n\nRecorded entries: {}.",
                 cell(&name),
                 summary.count
             ),
         )?;
+        coverage(&entry.join("codes"), output)?;
         let rows = [
             ("Minimum", extrema(&summary, false)),
             ("Maximum", extrema(&summary, true)),
@@ -430,6 +424,51 @@ fn readings(path: &Path, output: &mut String) -> io::Result<(u64, usize)> {
         omitted(output, fields.len(), "time fields")?;
     }
     Ok((total, populated))
+}
+
+/// Appends consecutive codes by system, counting codes beyond the list limit.
+fn coverage(path: &Path, output: &mut String) -> io::Result<()> {
+    // Retain displayed codes to choose each run's final separator
+    let mut count = 0;
+    let mut codes: Vec<Coding> = Vec::new();
+    let result = lines(path, |line| {
+        let (system, code) = line
+            .split_once('\t')
+            .filter(|(_, code)| !code.contains('\t'))
+            .ok_or_else(|| invalid("expected system and code columns"))?;
+        if count < MAX_ROWS {
+            codes.push((system.into(), code.into()));
+        }
+        count += 1;
+        Ok(())
+    });
+    match result {
+        Ok(()) => (),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => (),
+        Err(error) => return Err(error),
+    }
+
+    // Keep source order and name each system once per consecutive run
+    for (index, group) in codes.chunk_by(|a, b| a.0 == b.0).enumerate() {
+        append(output, if index == 0 { " Codes covered: " } else { "; " })?;
+        append(output, &coding_label(&group[0], false))?;
+        for (index, (_, code)) in group.iter().enumerate().skip(1) {
+            append(
+                output,
+                if index + 1 == group.len() {
+                    " and "
+                } else {
+                    ", "
+                },
+            )?;
+            append(output, &cell(code))?;
+        }
+    }
+    if count > 0 {
+        append(output, ".")?;
+    }
+    append(output, "\n\n")?;
+    omitted(output, count, "codes")
 }
 
 /// Counts entries beyond a displayed list's row limit.
@@ -553,8 +592,15 @@ fn count_records(
 fn coding_label(coding: &Coding, status: bool) -> String {
     let (system, code) = coding;
     let label = match system.as_str() {
+        "http://loinc.org" => "LOINC",
         "http://snomed.info/sct" => "SNOMED CT",
         "http://www.nlm.nih.gov/research/umls/rxnorm" => "RxNorm",
+        "http://hl7.org/fhir/sid/icd-10" => "ICD-10",
+        "http://hl7.org/fhir/sid/icd-10-cm" => "ICD-10-CM",
+        "http://hl7.org/fhir/sid/icd-9-cm" => "ICD-9-CM",
+        "http://hl7.org/fhir/sid/cvx" => "CVX",
+        "http://hl7.org/fhir/sid/ndc" => "NDC",
+        "http://www.whocc.no/atc" => "ATC",
         "http://terminology.hl7.org/CodeSystem/condition-clinical" if status => {
             return cell(code);
         }
@@ -802,6 +848,155 @@ fn signals(path: &Path, output: &mut String) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Shortens known systems while retaining unfamiliar and unspecified systems.
+    #[test]
+    fn test_coding_labels_shorten_known_systems() {
+        for (system, expected) in [
+            ("http://hl7.org/fhir/sid/icd-10", "ICD-10 code"),
+            ("http://hl7.org/fhir/sid/icd-10-cm", "ICD-10-CM code"),
+            ("http://hl7.org/fhir/sid/icd-9-cm", "ICD-9-CM code"),
+            ("http://hl7.org/fhir/sid/cvx", "CVX code"),
+            ("http://hl7.org/fhir/sid/ndc", "NDC code"),
+            ("http://www.whocc.no/atc", "ATC code"),
+            (
+                "https://example.org/codes",
+                "https://example.org/codes code",
+            ),
+            ("", "System unspecified code"),
+        ] {
+            assert_eq!(
+                coding_label(&(system.into(), "code".into()), false),
+                expected,
+                "{system}"
+            );
+        }
+    }
+
+    /// Reports entry counts separately from code coverage, including absent codes.
+    #[test]
+    fn test_measurement_code_coverage() {
+        // Use the fixture readings with different entry metadata
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
+            "target/test-measurement-codes-{}",
+            std::process::id()
+        ));
+        let entry = root.join("measurements/general-heart-rate/heart-rate");
+        fs::create_dir_all(&entry).unwrap();
+        fs::copy(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join(
+                "../../fixtures/v1/health/measurements/general-heart-rate/heart-rate/entries",
+            ),
+            entry.join("entries"),
+        )
+        .unwrap();
+
+        // Coverage describes the entry regardless of how many codes it carries
+        for (codes, expected) in [
+            (
+                Some(
+                    "http://loinc.org\t76477-9\nhttp://loinc.org\t8867-4\nhttp://loinc.org\t89271-1\nhttp://loinc.org\t89291-9\n",
+                ),
+                "Recorded entries: 3. Codes covered: LOINC 76477-9, 8867-4, 89271-1 and 89291-9.",
+            ),
+            (
+                Some("http://loinc.org\t8867-4\n"),
+                "Recorded entries: 3. Codes covered: LOINC 8867-4.",
+            ),
+            (None, "Recorded entries: 3."),
+            (Some(""), "Recorded entries: 3."),
+            (
+                Some("http://loinc.org\tcode|[*]\u{202e}\n"),
+                "Recorded entries: 3. Codes covered: LOINC code\\|\\[\\*\\] .",
+            ),
+            (
+                Some(
+                    "http://loinc.org\t76477-9\nhttp://loinc.org\t8867-4\nhttp://snomed.info/sct\t29303009\nhttp://snomed.info/sct\t195967001\nhttp://loinc.org\t11524-6\n",
+                ),
+                "Recorded entries: 3. Codes covered: LOINC 76477-9 and 8867-4; SNOMED CT 29303009 and 195967001; LOINC 11524-6.",
+            ),
+            (
+                Some("urn:example:system|\tfirst*\nurn:example:system|\tlast[code]\n"),
+                "Recorded entries: 3. Codes covered: urn:example:system\\| first\\* and last\\[code\\].",
+            ),
+        ] {
+            match codes {
+                Some(codes) => fs::write(entry.join("codes"), codes).unwrap(),
+                None => fs::remove_file(entry.join("codes")).unwrap(),
+            }
+            let mut output = String::new();
+            assert_eq!(readings(&root, &mut output).unwrap(), (3, 1), "{codes:?}");
+            assert_eq!(output.split("\n\n").nth(1), Some(expected), "{codes:?}");
+        }
+
+        // The count label also reads naturally for one recorded entry
+        let entries = fs::read_to_string(entry.join("entries")).unwrap();
+        fs::write(
+            entry.join("entries"),
+            entries.split_inclusive('\n').take(2).collect::<String>(),
+        )
+        .unwrap();
+        fs::write(entry.join("codes"), "http://loinc.org\t8867-4\n").unwrap();
+        let mut output = String::new();
+        assert_eq!(readings(&root, &mut output).unwrap(), (1, 1));
+        assert_eq!(
+            output.split("\n\n").nth(1),
+            Some("Recorded entries: 1. Codes covered: LOINC 8867-4.")
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    /// Bounds code coverage and fails when metadata cannot be read or parsed.
+    #[test]
+    fn test_measurement_code_limits_and_errors() {
+        // Keep metadata failures separate from an absent codes file
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join(format!("target/test-code-limits-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        let codes = root.join("codes");
+        fs::write(&codes, [0xff]).unwrap();
+        let error = coverage(&codes, &mut String::new()).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+        assert!(
+            error
+                .to_string()
+                .contains("stream did not contain valid UTF-8")
+        );
+        fs::write(&codes, "8867-4\n").unwrap();
+        let error = coverage(&codes, &mut String::new()).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+        assert!(
+            error
+                .to_string()
+                .ends_with("line 1: expected system and code columns")
+        );
+
+        // Bound displayed codes while counting the remaining coverage
+        fs::write(
+            &codes,
+            "http://loinc.org\t8867-4\n".repeat(20) + "http://snomed.info/sct\t29303009\n",
+        )
+        .unwrap();
+        let mut output = String::new();
+        coverage(&codes, &mut output).unwrap();
+        assert_eq!(output.matches("8867-4").count(), 20);
+        assert_eq!(output.matches("LOINC").count(), 1);
+        assert!(!output.contains("SNOMED CT"));
+        assert!(output.ends_with(" and 8867-4.\n\n1 more codes omitted.\n\n"));
+
+        // Escaped code text shares the complete report's byte budget
+        fs::write(
+            &codes,
+            format!("http://loinc.org\t{}\n", "|".repeat(524_288)),
+        )
+        .unwrap();
+        let mut output = String::new();
+        let error = coverage(&codes, &mut output).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+        assert_eq!(error.to_string(), "report exceeds 1 MiB");
+        assert!(output.len() <= 1_048_576);
+        fs::remove_dir_all(root).unwrap();
+    }
 
     /// Includes Unrecognized records and counts repeated identities once.
     #[test]

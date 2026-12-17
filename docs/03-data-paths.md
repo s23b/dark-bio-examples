@@ -210,7 +210,7 @@ Anything still left at several places lists nothing. Read each place through
 ## Health records
 
 [13-health-summary](../apps/13-health-summary) reads the following health
-paths in tree version 2.0. A `+` marks a grantable directory.
+paths in tree version 2.1. A `+` marks a grantable directory.
 
 ```text
 v1/health/ +
@@ -246,9 +246,10 @@ diastolic blood pressure, and body weight. It also requires the
 `v1/health/clinical-records/medications` and `v1/health/signals` groups are
 optional.
 
-Measurement groups follow LOINC, condition groups follow SNOMED CT concepts,
-and medication groups follow ATC. The sketch shows the groups used by the
-fixtures; group grants include all their descendants.
+Measurement groups follow LOINC, and medication groups follow ATC. Condition
+groups follow SNOMED CT concepts for SNOMED CT codes and the official chapters
+for ICD codes. The sketch shows the groups used by the fixtures; group grants
+include all their descendants.
 
 `v1/health` holds groups. Each group lists its child groups and only the
 entries that hold the owner's records. Groups have no files of their own.
@@ -265,10 +266,18 @@ everything below it. Grant the narrowest paths that answer the question.
 
 An entry lists `name` and `codes`. `name` is its display name, with no
 trailing newline. `codes` is UTF-8 TSV without a header, with one
-`system<TAB>code` row per code and a newline after every row. Heart rate has
-system `http://loinc.org` and code `8867-4`. An entry can hold several codes
-that mean the same thing. ECG recording holds LOINC `11524-6`, SNOMED CT
-`29303009` and IEEE 11073 MDC `131328`.
+`system<TAB>code` row per code and a newline after every row. A measurement
+entry covers every equivalent LOINC code. Heart rate's `codes` contains:
+
+```text
+http://loinc.org	76477-9
+http://loinc.org	8867-4
+http://loinc.org	89271-1
+http://loinc.org	89291-9
+```
+
+ECG recording holds LOINC `11524-6`, SNOMED CT `29303009` and IEEE 11073 MDC
+`131328`.
 
 A readings entry also lists `entries`, a records entry lists `records`,
 and a signals entry lists recording directories. Apps walking a group
@@ -310,8 +319,11 @@ zeros. The Ark serves an app when the breaking number equals its tree's and
 the additive number is no greater than its tree's. A missing, malformed or
 incompatible version makes the app unsupported before the owner is asked.
 So does specifying `health` without any health path. Optional paths count
-even when the owner declines them. The local runner knows tree version 2.0
+even when the owner declines them. The local runner knows tree version 2.1
 and applies the same rule.
+
+An app that needs only 2.0 paths and formats can request 2.0 to run on Arks
+serving either 2.0 or 2.1.
 
 ### Measurements
 
@@ -322,8 +334,9 @@ time	time_field	value	unit	source
 ```
 
 The five fields are separated by tabs, with one newline after the header
-and each row. `time` keeps the recorded precision and zone, or absence of
-a zone. `time_field` identifies the selected field, using this preference:
+and each row. A row does not identify which of the entry's codes it carries.
+`time` keeps the recorded precision and zone, or absence of a zone.
+`time_field` identifies the selected field, using this preference:
 
 | Field               | Time cell                                    |
 | ------------------- | -------------------------------------------- |
