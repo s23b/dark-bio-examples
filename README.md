@@ -125,3 +125,6 @@ illustrations, not medical advice, and one variant is rarely the whole story.
 
 BSD-3-Clause, see [LICENSE](LICENSE). Copy any of these examples as a starting
 point for your own apps.
+
+The fixtures contain LOINC content under its own license; see the
+[LOINC notice](fixtures/README.md#loinc-content).

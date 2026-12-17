@@ -32,7 +32,7 @@ there.
 
 `v1/health/` holds handwritten, invented records for
 [13-health-summary](../apps/13-health-summary) at their paths in health tree
-version 2.0. Groups are plain directories. Each entry has its `name` and a
+version 2.1. Groups are plain directories. Each entry has its `name` and a
 `codes` file with system and code columns. The medication fixtures keep the
 RxNorm codes and omit the larger sets of equivalent NDC codes. These are
 small examples of the file format, not a complete code reference.
@@ -42,9 +42,9 @@ both ids end with their code. Apps use canonical paths supplied by the Ark.
 The four measurement entries are `measurements/general-heart-rate/heart-rate`,
 `measurements/general-body-weight/body-weight`,
 `measurements/general-blood-pressure/systolic-blood-pressure` and
-`measurements/general-blood-pressure/diastolic-blood-pressure`. Systolic blood
-pressure carries LOINC `8480-6`. The entries contain 10 readings from two opaque
-sources.
+`measurements/general-blood-pressure/diastolic-blood-pressure`. Each entry's
+`codes` lists all equivalent LOINC codes. The entries contain 10 readings from
+two opaque sources. A reading does not identify its individual code.
 Recorded times include a full timestamp with a zone and fractional seconds,
 a date, a timestamp without a zone and a period with month precision.
 The rows follow appearance order, without sorting by time. Systolic pressure
@@ -61,16 +61,18 @@ Childhood asthma codes. It appears in both entries with identity
 (`10509002`) has no records, so its entry is omitted from the fixture group.
 Under `clinical-records/conditions`, hypertension is in
 `disorder-of-cardiovascular-system`; the other entries are in
-`disorder-of-respiratory-system`. These groups follow SNOMED CT concepts.
+`disorder-of-respiratory-system`. Condition groups follow SNOMED CT concepts
+for SNOMED CT codes and the official chapters for ICD codes.
 Two further Condition records appear in `conditions/unrecognized`. One has
 the invented code `urn:example:conditions` / `unknown-condition` and recorded
 status `active`; the other has neither a code nor a status. The empty `other`
 child group is listed in `directories`.
 
 Four MedicationRequest records use RxNorm codes `866924` (Metoprolol tartrate
-25 MG oral tablet) and `312961` (Simvastatin 20 MG oral tablet). Two Metoprolol
-records carry `active`, one carries `completed`, and the Simvastatin record
-has no `status`. A Medication record for Ticagrelor 90 MG oral tablet
+25 MG oral tablet) and `312961` (Simvastatin 20 MG oral tablet). Simvastatin's
+entry covers RxNorm `104491` and `312961`, in that order. Two Metoprolol records
+carry `active`, one carries `completed`, and the Simvastatin record has no
+`status`. A Medication record for Ticagrelor 90 MG oral tablet
 (`1116635`) exercises the separate count of other resource types. Its entry
 name is "Ticagrelor 90 MG oral tablet (medication record)". Prescription
 entries use the plain medication name; administration names end in " (given)".
@@ -126,6 +128,33 @@ A period uses `start/end`, and missing cells stay empty. Signal JSON uses
 [health path guide](../docs/03-data-paths.md#health-records) describes these
 formats. Measurements, dates, source identifiers and recording identifiers
 are invented. Code identifiers and unit spellings follow the interface.
+
+### LOINC content
+
+The fixtures contain these LOINC codes and their official names.
+
+| Code    | Official name                                                  |
+| ------- | -------------------------------------------------------------- |
+| 76477-9 | Heart rate by Noninvasive                                      |
+| 8867-4  | Heart rate                                                     |
+| 89271-1 | Heart rate --during apnea                                      |
+| 89291-9 | Heart rate --W pain                                            |
+| 29463-7 | Body weight                                                    |
+| 3141-9  | Body weight Measured                                           |
+| 3142-7  | Body weight Stated                                             |
+| 8335-2  | Body weight Estimated                                          |
+| 75997-7 | Systolic blood pressure by Continuous non-invasive monitoring  |
+| 76215-3 | Invasive Systolic blood pressure                               |
+| 76534-7 | Systolic blood pressure by Noninvasive                         |
+| 8479-8  | Systolic blood pressure by palpation                           |
+| 8480-6  | Systolic blood pressure                                        |
+| 75995-1 | Diastolic blood pressure by Continuous non-invasive monitoring |
+| 76213-8 | Invasive Diastolic blood pressure                              |
+| 76535-4 | Diastolic blood pressure by Noninvasive                        |
+| 8462-4  | Diastolic blood pressure                                       |
+| 11524-6 | EKG study                                                      |
+
+This material contains content from LOINC (http://loinc.org). LOINC is copyright © Regenstrief Institute, Inc. and the Logical Observation Identifiers Names and Codes (LOINC) Committee and is available at no cost under the license at http://loinc.org/license. LOINC® is a registered United States trademark of Regenstrief Institute, Inc.
 
 ## Eye color panel
 

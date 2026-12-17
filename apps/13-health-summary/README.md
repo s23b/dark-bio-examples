@@ -2,6 +2,9 @@
 
 Counts recorded heart rate, body weight and blood pressure entries, with
 numeric ranges per exact unit and counts of each recorded time field.
+Each measurement lists the codes its entry covers, read from `codes`.
+Readings do not identify their individual codes. An absent or empty `codes`
+file leaves the count alone.
 It walks the health tree's conditions group and counts records by code and
 each recorded status. Optional groups add prescription records and ECG lengths.
 Records and recordings under several entries count once by identity.
@@ -22,8 +25,9 @@ make run APP=13-health-summary FIXTURES=fixtures/no-call
 make run APP=13-health-summary FIXTURES=fixtures/unanswered
 ```
 
-Health Summary 1.0.0 declares `[reads] health = "2.0"`. Its four required
-measurement grants are:
+The Ark serves health tree version 2.1. Health Summary 1.0.0 declares
+`[reads] health = "2.0"` because it needs only 2.0 paths and formats and can
+run on either version. Its four required measurement grants are:
 
 - `v1/health/measurements/general-heart-rate/heart-rate`
 - `v1/health/measurements/general-body-weight/body-weight`
@@ -32,7 +36,8 @@ measurement grants are:
 
 The `clinical-records/conditions` group is required.
 `clinical-records/medications` and `signals` are optional.
-Condition groups follow SNOMED CT concepts, and medication groups follow ATC.
+Condition groups follow SNOMED CT concepts for SNOMED CT codes and the official
+chapters for ICD codes. Medication groups follow ATC.
 A group lists its child groups and only entries holding the owner's records.
 The app walks those directories in sorted order. A directory listing the
 `codes` file is an entry, even when that file is empty. The four measurement

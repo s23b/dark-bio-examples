@@ -216,25 +216,40 @@ items = [[{apps = {fake = {}}}]]
 TOML
 
   # Health versions work in table, dotted and inline declarations
-  test_manifest_facts health_table 'paths v1/health/measurements' <<'TOML'
+  for version in 2.0 2.1; do
+    test_manifest_facts "health_table_$version" 'paths v1/health/measurements' <<TOML
 manifest = 1
 [reads]
-health = '2.0'
+health = '$version'
 paths = ['v1/health/measurements']
 TOML
-  test_manifest_facts health_dotted 'optional v1/health/signals' <<'TOML'
+    test_manifest_facts "health_dotted_$version" 'optional v1/health/signals' <<TOML
 manifest = 1
 reads.optional = ['v1/health/signals']
-reads.health = '2.0'
+reads.health = '$version'
 TOML
-  test_manifest_facts health_inline 'paths v1/health' <<'TOML'
+    test_manifest_facts "health_inline_$version" 'paths v1/health' <<TOML
 manifest = 1
-reads = { paths = ['v1/health'], health = '2.0' }
+reads = { paths = ['v1/health'], health = '$version' }
 TOML
+
+    # Task parsing accepts both versions even with optional mounts off
+    for grant in paths optional; do
+      if ! OPTIONAL=off LC_ALL=C awk -v task=pins -f tools/manifest.awk -f tools/task.awk <<TOML
+manifest = 1
+[reads]
+health = '$version'
+$grant = ['v1/health/signals']
+TOML
+      then
+        fail "health $version rejected for $grant in pins mode"
+      fi
+    done
+  done
 
   # Every health grant needs a supported version, even with optional mounts off
   for grant in paths optional; do
-    for version in '' "health = '1.0'" "health = '3.0'" "health = '0.0'" "health = '2.1'" \
+    for version in '' "health = '1.0'" "health = '1.1'" "health = '3.0'" "health = '0.0'" "health = '2.2'" \
       "health = '2'" "health = '2.0.0'" "health = '02.0'" "health = '2.00'" \
       "health = '+2.0'" "health = '2.-1'" "health = ' 2.0'" "health = '2.0 '" \
       "health = ''" 'health = 2.0' 'health = false' 'health = []' 'health = {}'; do
