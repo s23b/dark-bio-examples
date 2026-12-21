@@ -25,9 +25,10 @@ make run APP=13-health-summary FIXTURES=fixtures/no-call
 make run APP=13-health-summary FIXTURES=fixtures/unanswered
 ```
 
-The Ark serves health tree version 2.1. Health Summary 1.0.0 declares
-`[reads] health = "2.0"` because it needs only 2.0 paths and formats and can
-run on either version. Its four required measurement grants are:
+Health Summary 1.0.0 declares `[reads] health = "2.0"` because it needs only
+2.0 paths and formats. The tree installed on the owner's Ark must have major
+version 2 and minor version 0 or later. Its four required measurement grants
+are:
 
 - `v1/health/measurements/general-heart-rate/heart-rate`
 - `v1/health/measurements/general-body-weight/body-weight`

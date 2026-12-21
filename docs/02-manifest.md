@@ -58,8 +58,8 @@ joined ones included. Long text reads best in TOML literal strings, `'...'` and
 - **`optional`** lists directories the owner may decline, which
   [Optional grants](#optional-grants) covers.
 - **`health`** declares the health tree version when either list names a
-  health path. The Ark serves tree version 2.1. An app that needs only 2.0
-  paths and formats can request `health = "2.0"` to run on either version.
+  health path. `health = "2.0"` requires a tree installed on the owner's Ark
+  with major version 2 and minor version 0 or later.
   [Health tree version](03-data-paths.md#health-tree-version) covers the
   compatibility rule. Omit `health` without health paths.
 

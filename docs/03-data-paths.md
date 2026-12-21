@@ -305,6 +305,10 @@ group, including when collecting recordings.
 
 ### Health tree version
 
+The health tree is the public list of groups and entries under `v1/health`.
+The owner installs it on the Ark and updates it independently of the firmware.
+Apps rely on the installed version, which stays fixed while an app runs.
+
 Any path equal to `v1/health` or below it, in `paths` or `optional`, requires
 `health` in `[reads]`:
 
@@ -314,16 +318,21 @@ health = "2.0"
 paths = ["v1/health/clinical-records/conditions"]
 ```
 
-The string contains two decimal numbers, `breaking.additive`, without leading
-zeros. The Ark serves an app when the breaking number equals its tree's and
-the additive number is no greater than its tree's. A missing, malformed or
-incompatible version makes the app unsupported before the owner is asked.
-So does specifying `health` without any health path. Optional paths count
-even when the owner declines them. The local runner knows tree version 2.1
-and applies the same rule.
+The string contains two decimal numbers, `major.minor`, without leading zeros.
+The installed tree must have the same major version and at least the requested
+minor version. A missing or malformed `health`, or specifying it without any
+health path, makes the app unsupported before the owner is asked. Optional
+paths count even when the owner declines them. The local runner knows tree
+version 2.1 and applies the same version rule.
 
-An app that needs only 2.0 paths and formats can request 2.0 to run on Arks
-serving either 2.0 or 2.1.
+With no installed tree, or one that does not satisfy the manifest, the Ark
+refuses to run the app before asking the owner. The owner installs or updates
+the tree and runs the app again. An app cannot detect or handle this refusal
+itself.
+
+In development builds of the CLI with development firmware,
+`ark health tree status` shows the installed version and
+`ark health tree update FILE` installs a tree.
 
 ### Measurements
 
