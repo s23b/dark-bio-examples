@@ -209,50 +209,61 @@ Anything still left at several places lists nothing. Read each place through
 
 ## Health records
 
-[13-health-summary](../apps/13-health-summary) reads the following health
-paths in tree version 2.1. A `+` marks a grantable directory.
+Health tree version 3.0.0 has 14 areas directly under `v1/`, alongside
+`v1/genome`. A `+` marks a grantable directory. The sketch includes the
+groups used by [13-health-summary](../apps/13-health-summary).
 
 ```text
-v1/health/ +
-  measurements/ +
-    general-heart-rate/ +
-      heart-rate/ +
-    general-blood-pressure/ +
-      systolic-blood-pressure/ +
-      diastolic-blood-pressure/ +
-    general-body-weight/ +
-      body-weight/ +
-  clinical-records/ +
-    conditions/ +
-      disorder-of-cardiovascular-system/ +
-      disorder-of-respiratory-system/ +
-      unrecognized/ +
-    medications/ +
-      blood-and-blood-forming-organs/ +
-        antithrombotic-agents/ +
-      cardiovascular-system/ +
-        beta-blocking-agents/ +
-        lipid-modifying-agents/ +
-      unrecognized/ +
-  signals/ +
-    other/ +
-      ecg-recording/ +
-      ecg-lead-i/ +
+v1/lab-results/ +
+v1/conditions/ +
+  disorder-of-cardiovascular-system/ +
+  disorder-of-respiratory-system/ +
+  unrecognized/ +
+v1/medications/ +
+  blood-and-blood-forming-organs/ +
+    antithrombotic-agents/ +
+  cardiovascular-system/ +
+    beta-blocking-agents/ +
+    lipid-modifying-agents/ +
+  unrecognized/ +
+v1/immunizations/ +
+v1/procedures/ +
+v1/imaging/ +
+v1/allergies/ +
+v1/visits/ +
+v1/family-history/ +
+v1/other-observations/ +
+v1/reports/ +
+v1/measurements/ +
+  general-heart-rate/ +
+    heart-rate/ +
+  general-blood-pressure/ +
+    systolic-blood-pressure/ +
+    diastolic-blood-pressure/ +
+  general-body-weight/ +
+    body-weight/ +
+v1/signals/ +
+  other/ +
+    ecg-recording/ +
+    ecg-lead-i/ +
+v1/other/ +
 ```
 
 The app requires the four measurement entries for heart rate, systolic and
-diastolic blood pressure, and body weight. It also requires the
-`v1/health/clinical-records/conditions` group. The
-`v1/health/clinical-records/medications` and `v1/health/signals` groups are
-optional.
+diastolic blood pressure, and body weight. It also requires `v1/conditions`.
+The `v1/medications` and `v1/signals` areas are optional.
 
 Measurement groups follow LOINC, and medication groups follow ATC. Condition
 groups follow SNOMED CT concepts for SNOMED CT codes and the official chapters
 for ICD codes. The sketch shows the groups used by the fixtures; group grants
 include all their descendants.
 
-`v1/health` holds groups. Each group lists its child groups and only the
-entries that hold the owner's records. Groups have no files of their own.
+Each area is a group. Granting `v1/<area>` includes all its descendants.
+No single path grants all health records. An app lists the areas it needs,
+or narrower groups and entries within them.
+
+Each group lists its child groups and only the entries that hold the owner's
+records. Groups have no files of their own.
 Every other valid entry can still be opened directly by path and read as
 empty. An app asking for one measurement grants its entry directly; it does
 not need to find the entry in a listing first.
@@ -305,13 +316,14 @@ group, including when collecting recordings.
 
 ### Health tree version
 
-Any path equal to `v1/health` or below it, in `paths` or `optional`, requires
-`health` in `[reads]`:
+A path in `paths` or `optional` requires `health` in `[reads]` when its first
+segment under `v1/` is one of the 14 areas above. This includes the area
+itself and every path below it. A genome grant does not require `health`.
 
 ```toml
 [reads]
-health = "2.0"
-paths = ["v1/health/clinical-records/conditions"]
+health = "3.0"
+paths = ["v1/conditions"]
 ```
 
 The string contains two decimal numbers, `breaking.additive`, without leading
@@ -319,11 +331,8 @@ zeros. The Ark serves an app when the breaking number equals its tree's and
 the additive number is no greater than its tree's. A missing, malformed or
 incompatible version makes the app unsupported before the owner is asked.
 So does specifying `health` without any health path. Optional paths count
-even when the owner declines them. The local runner knows tree version 2.1
+even when the owner declines them. The local runner knows tree version 3.0.0
 and applies the same rule.
-
-An app that needs only 2.0 paths and formats can request 2.0 to run on Arks
-serving either 2.0 or 2.1.
 
 ### Measurements
 
@@ -405,7 +414,7 @@ does not use row order to select records and prints supplied times unchanged.
 
 ### ECG recordings
 
-The app walks the `v1/health/signals` group. Its `other/ecg-recording` entry
+The app walks the `v1/signals` area. Its `other/ecg-recording` entry
 holds LOINC `11524-6`, SNOMED CT `29303009` and MDC `131328`;
 `other/ecg-lead-i` holds MDC `131329`.
 Each signals entry lists one directory per recording, named with 16 lowercase

@@ -58,8 +58,7 @@ joined ones included. Long text reads best in TOML literal strings, `'...'` and
 - **`optional`** lists directories the owner may decline, which
   [Optional grants](#optional-grants) covers.
 - **`health`** declares the health tree version when either list names a
-  health path. The Ark serves tree version 2.1. An app that needs only 2.0
-  paths and formats can request `health = "2.0"` to run on either version.
+  health path. The Ark serves tree version 3.0.0, requested as `health = "3.0"`.
   [Health tree version](03-data-paths.md#health-tree-version) covers the
   compatibility rule. Omit `health` without health paths.
 
@@ -113,6 +112,11 @@ fails.
   rsID dbSNP doesn't carry, or names a position past the end of its chromosome.
 
 A `changes` directory can't be granted. Grant its gene or interval instead.
+
+Each health area is a top-level directory under `v1/`, such as
+`v1/conditions` or `v1/measurements`. A grant includes the area's descendants.
+No single path grants all health records. An app lists the areas it needs,
+or narrower groups and entries within them.
 
 ## Optional grants
 

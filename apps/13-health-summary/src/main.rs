@@ -39,17 +39,17 @@ name = "Health Summary"
 version = "1.0.0"
 
 [reads]
-health = "2.0"
+health = "3.0"
 paths = [
-    "v1/health/measurements/general-heart-rate/heart-rate",
-    "v1/health/measurements/general-body-weight/body-weight",
-    "v1/health/measurements/general-blood-pressure/systolic-blood-pressure",
-    "v1/health/measurements/general-blood-pressure/diastolic-blood-pressure",
-    "v1/health/clinical-records/conditions",
+    "v1/measurements/general-heart-rate/heart-rate",
+    "v1/measurements/general-body-weight/body-weight",
+    "v1/measurements/general-blood-pressure/systolic-blood-pressure",
+    "v1/measurements/general-blood-pressure/diastolic-blood-pressure",
+    "v1/conditions",
 ]
 optional = [
-    "v1/health/clinical-records/medications",
-    "v1/health/signals",
+    "v1/medications",
+    "v1/signals",
 ]
 
 [listing]
@@ -69,13 +69,13 @@ Statuses are as each source recorded them and may be out of date. Times are show
 '''
 
 [listing.purposes]
-"v1/health/measurements/general-heart-rate/heart-rate" = "Count heart rate entries and time fields, and show ranges by exact unit"
-"v1/health/measurements/general-body-weight/body-weight" = "Count body weight entries and time fields, and show ranges by exact unit"
-"v1/health/measurements/general-blood-pressure/systolic-blood-pressure" = "Count systolic pressure entries and time fields, and show ranges by exact unit"
-"v1/health/measurements/general-blood-pressure/diastolic-blood-pressure" = "Count diastolic pressure entries and time fields, and show ranges by exact unit"
-"v1/health/clinical-records/conditions" = "Count condition records by code and each recorded clinical status"
-"v1/health/clinical-records/medications" = "Optionally count prescription codes and statuses, and other medication types"
-"v1/health/signals" = "Optionally summarize ECG lengths, channel counts and sample counts"
+"v1/measurements/general-heart-rate/heart-rate" = "Count heart rate entries and time fields, and show ranges by exact unit"
+"v1/measurements/general-body-weight/body-weight" = "Count body weight entries and time fields, and show ranges by exact unit"
+"v1/measurements/general-blood-pressure/systolic-blood-pressure" = "Count systolic pressure entries and time fields, and show ranges by exact unit"
+"v1/measurements/general-blood-pressure/diastolic-blood-pressure" = "Count diastolic pressure entries and time fields, and show ranges by exact unit"
+"v1/conditions" = "Count condition records by code and each recorded clinical status"
+"v1/medications" = "Optionally count prescription codes and statuses, and other medication types"
+"v1/signals" = "Optionally summarize ECG lengths, channel counts and sample counts"
 "#
         );
         return;
@@ -97,11 +97,11 @@ Statuses are as each source recorded them and may be out of date. Times are show
 
 /// Builds all sections in stable order using only the declared view paths.
 fn report(root: &Path) -> io::Result<String> {
-    let health = root.join("v1/health");
+    let data = root.join("v1");
     let mut evidence = String::from("## Evidence\n\n");
-    let (entries, populated) = readings(&health, &mut evidence)?;
+    let (entries, populated) = readings(&data, &mut evidence)?;
     clinical(
-        &health.join("clinical-records/conditions"),
+        &data.join("conditions"),
         "Condition",
         "Recorded conditions",
         false,
@@ -109,14 +109,14 @@ fn report(root: &Path) -> io::Result<String> {
         &mut evidence,
     )?;
     clinical(
-        &health.join("clinical-records/medications"),
+        &data.join("medications"),
         "MedicationRequest",
         "Recorded prescriptions",
         true,
         true,
         &mut evidence,
     )?;
-    signals(&health.join("signals"), &mut evidence)?;
+    signals(&data.join("signals"), &mut evidence)?;
 
     // Put the finding before its evidence, including a zero-entry finding
     let mut output = format!(
@@ -884,9 +884,8 @@ mod tests {
         let entry = root.join("measurements/general-heart-rate/heart-rate");
         fs::create_dir_all(&entry).unwrap();
         fs::copy(
-            Path::new(env!("CARGO_MANIFEST_DIR")).join(
-                "../../fixtures/v1/health/measurements/general-heart-rate/heart-rate/entries",
-            ),
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../fixtures/v1/measurements/general-heart-rate/heart-rate/entries"),
             entry.join("entries"),
         )
         .unwrap();

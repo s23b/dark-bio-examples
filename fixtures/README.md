@@ -30,12 +30,13 @@ there.
 
 ## Health records
 
-`v1/health/` holds handwritten, invented records for
-[13-health-summary](../apps/13-health-summary) at their paths in health tree
-version 2.1. Groups are plain directories. Each entry has its `name` and a
-`codes` file with system and code columns. The medication fixtures keep the
-RxNorm codes and omit the larger sets of equivalent NDC codes. These are
-small examples of the file format, not a complete code reference.
+`v1/conditions`, `v1/medications`, `v1/measurements` and `v1/signals` hold
+handwritten, invented records for [13-health-summary](../apps/13-health-summary)
+at their paths in health tree version 3.0.0. Groups are plain directories.
+Each entry has its `name` and a `codes` file with system and code columns.
+The medication fixtures keep the RxNorm codes and omit the larger sets of
+equivalent NDC codes. These are small examples of the file format, not a
+complete code reference.
 Entry ids come from names; when two items with the same name meet in a group,
 both ids end with their code. Apps use canonical paths supplied by the Ark.
 
@@ -59,7 +60,7 @@ record carries `active`. Another active record carries both Asthma and
 Childhood asthma codes. It appears in both entries with identity
 `5555555555555555`, so each code counts it once. Acute bronchitis
 (`10509002`) has no records, so its entry is omitted from the fixture group.
-Under `clinical-records/conditions`, hypertension is in
+Under `v1/conditions`, hypertension is in
 `disorder-of-cardiovascular-system`; the other entries are in
 `disorder-of-respiratory-system`. Condition groups follow SNOMED CT concepts
 for SNOMED CT codes and the official chapters for ICD codes.
@@ -76,7 +77,7 @@ carry `active`, one carries `completed`, and the Simvastatin record has no
 (`1116635`) exercises the separate count of other resource types. Its entry
 name is "Ticagrelor 90 MG oral tablet (medication record)". Prescription
 entries use the plain medication name; administration names end in " (given)".
-Under `clinical-records/medications`, the groups follow ATC. Metoprolol is in
+Under `v1/medications`, the groups follow ATC. Metoprolol is in
 `cardiovascular-system/beta-blocking-agents`, Simvastatin in
 `cardiovascular-system/lipid-modifying-agents`, and Ticagrelor in
 `blood-and-blood-forming-organs/antithrombotic-agents`.

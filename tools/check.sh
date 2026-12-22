@@ -216,58 +216,92 @@ items = [[{apps = {fake = {}}}]]
 TOML
 
   # Health versions work in table, dotted and inline declarations
-  for version in 2.0 2.1; do
-    test_manifest_facts "health_table_$version" 'paths v1/health/measurements' <<TOML
+  test_manifest_facts health_table 'paths v1/measurements' <<'TOML'
 manifest = 1
 [reads]
-health = '$version'
-paths = ['v1/health/measurements']
+health = '3.0'
+paths = ['v1/measurements']
 TOML
-    test_manifest_facts "health_dotted_$version" 'optional v1/health/signals' <<TOML
+  test_manifest_facts health_dotted 'optional v1/signals' <<'TOML'
 manifest = 1
-reads.optional = ['v1/health/signals']
-reads.health = '$version'
+reads.optional = ['v1/signals']
+reads.health = '3.0'
 TOML
-    test_manifest_facts "health_inline_$version" 'paths v1/health' <<TOML
+  test_manifest_facts health_inline 'paths v1/conditions' <<'TOML'
 manifest = 1
-reads = { paths = ['v1/health'], health = '$version' }
+reads = { paths = ['v1/conditions'], health = '3.0' }
 TOML
 
-    # Task parsing accepts both versions even with optional mounts off
+  # Every area and descendant requires a version in both grant lists
+  for area in lab-results conditions medications immunizations procedures imaging \
+    allergies visits family-history other-observations reports measurements signals other; do
     for grant in paths optional; do
-      if ! OPTIONAL=off LC_ALL=C awk -v task=pins -f tools/manifest.awk -f tools/task.awk <<TOML
+      for path in "v1/$area" "v1/$area/example"; do
+        test_manifest_facts "health_${grant}_$path" "$grant $path" <<TOML
 manifest = 1
 [reads]
-health = '$version'
-$grant = ['v1/health/signals']
+health = '3.0'
+$grant = ['$path']
 TOML
-      then
-        fail "health $version rejected for $grant in pins mode"
-      fi
+        if ! OPTIONAL=off LC_ALL=C awk -v task=pins -f tools/manifest.awk -f tools/task.awk <<TOML
+manifest = 1
+[reads]
+health = '3.0'
+$grant = ['$path']
+TOML
+        then
+          fail "health 3.0 rejected for $grant $path in pins mode"
+        fi
+        test_health_rejected <<TOML
+manifest = 1
+[reads]
+$grant = ['$path']
+TOML
+      done
     done
   done
 
   # Every health grant needs a supported version, even with optional mounts off
   for grant in paths optional; do
-    for version in '' "health = '1.0'" "health = '1.1'" "health = '3.0'" "health = '0.0'" "health = '2.2'" \
-      "health = '2'" "health = '2.0.0'" "health = '02.0'" "health = '2.00'" \
-      "health = '+2.0'" "health = '2.-1'" "health = ' 2.0'" "health = '2.0 '" \
-      "health = ''" 'health = 2.0' 'health = false' 'health = []' 'health = {}'; do
+    for version in '' "health = '1.0'" "health = '1.1'" "health = '2.0'" "health = '2.1'" \
+      "health = '4.0'" "health = '0.0'" "health = '3.1'" \
+      "health = '3'" "health = '3.0.0'" "health = '03.0'" "health = '3.00'" \
+      "health = '+3.0'" "health = '3.-1'" "health = ' 3.0'" "health = '3.0 '" \
+      "health = ''" 'health = 3.0' 'health = false' 'health = []' 'health = {}'; do
       test_health_rejected <<TOML
 manifest = 1
 [reads]
-$grant = ['v1/health/signals']
+$grant = ['v1/signals']
 $version
 TOML
     done
   done
-  for grants in '' 'paths = []' "paths = ['v1/genome']" "optional = ['v1/healthier']"; do
+
+  # A version without a health grant is unsupported
+  for grants in '' 'paths = []' "paths = ['v1/genome']" "optional = ['v1/conditionsx']"; do
     test_health_rejected <<TOML
 manifest = 1
 [reads]
-health = '2.0'
+health = '3.0'
 $grants
 TOML
+  done
+
+  # Match the first segment under v1, not a prefix or a deeper segment
+  for path in v1/conditionsx v1/conditionsx/example v1/genome v1/genome/conditions v2/conditions; do
+    for grant in paths optional; do
+      test_manifest_facts "non_health_${grant}_$path" "$grant $path" <<TOML
+manifest = 1
+[reads]
+$grant = ['$path']
+TOML
+      test_health_rejected <<TOML
+manifest = 1
+[reads]
+health = '3.0'
+$grant = ['$path']
+TOML
+    done
   done
 
   [ "$reader_failures" -ne "$failures" ] || echo "checked the manifest reader"

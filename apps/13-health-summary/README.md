@@ -25,17 +25,16 @@ make run APP=13-health-summary FIXTURES=fixtures/no-call
 make run APP=13-health-summary FIXTURES=fixtures/unanswered
 ```
 
-The Ark serves health tree version 2.1. Health Summary 1.0.0 declares
-`[reads] health = "2.0"` because it needs only 2.0 paths and formats and can
-run on either version. Its four required measurement grants are:
+The Ark serves health tree version 3.0.0. Health Summary 1.0.0 declares
+`[reads] health = "3.0"`. Its four required measurement grants are:
 
-- `v1/health/measurements/general-heart-rate/heart-rate`
-- `v1/health/measurements/general-body-weight/body-weight`
-- `v1/health/measurements/general-blood-pressure/systolic-blood-pressure`
-- `v1/health/measurements/general-blood-pressure/diastolic-blood-pressure`
+- `v1/measurements/general-heart-rate/heart-rate`
+- `v1/measurements/general-body-weight/body-weight`
+- `v1/measurements/general-blood-pressure/systolic-blood-pressure`
+- `v1/measurements/general-blood-pressure/diastolic-blood-pressure`
 
-The `clinical-records/conditions` group is required.
-`clinical-records/medications` and `signals` are optional.
+The `v1/conditions` area is required.
+`v1/medications` and `v1/signals` are optional.
 Condition groups follow SNOMED CT concepts for SNOMED CT codes and the official
 chapters for ICD codes. Medication groups follow ATC.
 A group lists its child groups and only entries holding the owner's records.
